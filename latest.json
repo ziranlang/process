@@ -1,0 +1,92 @@
+{
+  "bundle": {
+    "file": "bundle.tar",
+    "sha256": "022913c94a38e42445caada7235e8deecc37e91e2d71362726af89bb7620c9b8"
+  },
+  "commit": "8eb86758c612275ef187dc29aadebf7e87c46e1d",
+  "dependencies": {},
+  "dirty": false,
+  "entries": {
+    "process": {
+      "api": {
+        "entry": -1,
+        "functions": 12,
+        "modules": [
+          {
+            "exports": [
+              {
+                "name": "rename",
+                "type": "(arg0: string, arg1: string) => boolean"
+              },
+              {
+                "name": "unlink",
+                "type": "(arg0: string) => boolean"
+              },
+              {
+                "name": "mkdir",
+                "type": "(arg0: string) => boolean"
+              },
+              {
+                "name": "access",
+                "type": "(arg0: string) => boolean"
+              },
+              {
+                "name": "exit",
+                "type": "(arg0: number) => void"
+              },
+              {
+                "name": "wait",
+                "type": "(arg0: number) => number"
+              },
+              {
+                "name": "poll",
+                "type": "(arg0: number) => number"
+              },
+              {
+                "name": "spawn",
+                "type": "(arg0: string, arg1: Array<string>) => number"
+              },
+              {
+                "name": "env",
+                "type": "(arg0: string) => string | null"
+              },
+              {
+                "name": "exePath",
+                "type": "() => string | null"
+              },
+              {
+                "name": "argv",
+                "type": "() => Array<string>"
+              }
+            ],
+            "id": "process.ts"
+          }
+        ],
+        "services": [],
+        "view": -1
+      },
+      "file": "process.zx",
+      "interface": "process.zx.d.ts",
+      "interface_sha256": "7fbcbbaa14c8d4d5125816a726beb107aac1f8ccac5ea918dba3276e54ac71eb",
+      "kind": "library",
+      "sha256": "8e7bd867b3efb73572d708c4cda041536a3a1b01b5d2c771bda0e561c71137c1",
+      "source": "process.ts"
+    }
+  },
+  "format": 1,
+  "hosts": {
+    "files": {
+      "native.json": "390715ad457d786105a90e418020c6d62d70105e855f2827f1433506c1359e8c",
+      "process.c": "e06c41c4163d6c1654945f13af84a96fbbe741f51679cf8e94943fad92d4487c"
+    },
+    "native": "native.json",
+    "service": null
+  },
+  "name": "ziran/process",
+  "toolchain": {
+    "commit": "228c0359e4b04470554fd22543ed10c06c416f51",
+    "compiler_sha256": "92c603e3f1365203606878d9afd2947346f487a46ee66cd834b4427530241799",
+    "repository": "ziran/tao",
+    "ziran_sha256": "840363c61122ea2f83415205eb6d8d645bb4adc4c9b4e738528b6a0136156308"
+  }
+}
