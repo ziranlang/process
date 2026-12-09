@@ -1,0 +1,135 @@
+// Process bindings for Tao: argv, environment, executable path and
+// child spawn/poll for Linux and Android hosts.
+
+#include "zx/runtime.h"
+
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+static char *self_executable(void) {
+  static char path[4096];
+  ssize_t length = readlink("/proc/self/exe", path, sizeof path - 1);
+  if (length <= 0) {
+    return NULL;
+  }
+  path[length] = 0;
+  return path;
+}
+
+static ZxValue method_argv(ZxRuntime *r, ZxValue fn, const ZxValue *args,
+                           size_t count) {
+  (void)fn;
+  (void)args;
+  (void)count;
+  FILE *file = fopen("/proc/self/cmdline", "rb");
+  if (!file) {
+    return zx_array(r, NULL, 0);
+  }
+  ZxValue items[512];
+  size_t used = 0;
+  char word[4096];
+  while (used < 512 && fgets(word, sizeof word, file)) {
+    size_t length = strlen(word);
+    if (length && word[length - 1] == '\n') {
+      word[length - 1] = 0;
+      length--;
+    }
+    items[used++] = zx_utf8(r, word);
+  }
+  fclose(file);
+  return zx_array(r, items, used);
+}
+
+static ZxValue method_exe_path(ZxRuntime *r, ZxValue fn, const ZxValue *args,
+                               size_t count) {
+  (void)fn;
+  (void)args;
+  (void)count;
+  const char *path = self_executable();
+  return path ? zx_utf8(r, path) : zx_null();
+}
+
+static ZxValue method_env(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t count) {
+  (void)fn;
+  char *name = zx_check_string(r, args, count, 0, NULL, "env");
+  const char *value = getenv(name);
+  free(name);
+  return value ? zx_utf8(r, value) : zx_null();
+}
+
+static ZxValue method_spawn(ZxRuntime *r, ZxValue fn, const ZxValue *args,
+                            size_t count) {
+  (void)r;
+  (void)fn;
+  char *path = zx_check_string(r, args, count, 0, NULL, "spawn");
+  if (count < 2 || (args[1].type != ZX_ARRAY && args[1].type != ZX_VOID &&
+                    args[1].type != ZX_NULL)) {
+    free(path);
+    zx_error("spawn needs an argument array");
+  }
+  const char *argv[256] = {path};
+  size_t used = 1;
+  if (args[1].type == ZX_ARRAY) {
+    uint32_t length = args[1].heap->length;
+    if (length > 254) {
+      length = 254;
+    }
+    for (uint32_t i = 0; i < length; i++) {
+      size_t bytes;
+      char *word = zx_to_utf8_bytes(r, args[1].heap->items[i], &bytes);
+      argv[used++] = word;
+    }
+  }
+  pid_t child = fork();
+  if (child == 0) {
+    execv(path, (char *const *)argv);
+    _exit(127);
+  }
+  for (size_t i = 1; i < used; i++) {
+    free((void *)argv[i]);
+  }
+  free(path);
+  if (child < 0) {
+    return zx_number(-1);
+  }
+  return zx_number((double)child);
+}
+
+static ZxValue method_poll(ZxRuntime *r, ZxValue fn, const ZxValue *args,
+                           size_t count) {
+  (void)r;
+  (void)fn;
+  int pid = (int)zx_check_number(args, count, 0, "poll");
+  if (pid <= 0) {
+    return zx_number(-2);
+  }
+  int status = 0;
+  pid_t done = waitpid(pid, &status, WNOHANG);
+  if (done == 0) {
+    return zx_number(-1); /* still running */
+  }
+  if (done < 0) {
+    return zx_number(errno == ECHILD ? -2 : -3);
+  }
+  if (WIFEXITED(status)) {
+    return zx_number(WEXITSTATUS(status));
+  }
+  if (WIFSIGNALED(status)) {
+    return zx_number(128 + WTERMSIG(status));
+  }
+  return zx_number(-3);
+}
+
+void zx_process_register(ZxRuntime *r, void *host) {
+  (void)host;
+  zx_register_native(r, "process.argv", method_argv);
+  zx_register_native(r, "process.exePath", method_exe_path);
+  zx_register_native(r, "process.env", method_env);
+  zx_register_native(r, "process.spawn", method_spawn);
+  zx_register_native(r, "process.poll", method_poll);
+}

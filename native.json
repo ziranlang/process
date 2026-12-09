@@ -1,0 +1,7 @@
+{
+  "register": "zx_process_register",
+  "native": {
+    "sources": ["process.c"],
+    "packages": []
+  }
+}

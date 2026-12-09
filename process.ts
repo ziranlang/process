@@ -1,0 +1,39 @@
+// Typed process bindings. argv/env/exePath are read-only host facts;
+// spawn/poll drive short-lived helper children such as the Workbook
+// off-thread ODS writer.
+
+const argvBinding = native("process.argv") as () => unknown;
+const exePathBinding = native("process.exePath") as () => unknown;
+const envBinding = native("process.env") as (name: string) => unknown;
+const spawnBinding = native("process.spawn") as (
+  path: string,
+  args: string[]
+) => unknown;
+const pollBinding = native("process.poll") as (pid: number) => unknown;
+
+/** The process argument words, including argv[0]. */
+export function argv(): string[] {
+  return (argvBinding() as string[]) || [];
+}
+
+/** The running executable path, or null when unavailable. */
+export function exePath(): string | null {
+  return (exePathBinding() as string | null) || null;
+}
+
+/** One environment variable, or null when unset. */
+export function env(name: string): string | null {
+  return (envBinding(name) as string | null) || null;
+}
+
+/** Replaces the current process image in a forked child; returns the pid,
+    or -1 when the fork failed. The child exits 127 when exec fails. */
+export function spawn(path: string, args: string[]): number {
+  return (spawnBinding(path, args) as number) ?? -1;
+}
+
+/** -1 running, -2 already reaped, -3 error, otherwise the exit status
+    (128 plus the signal number when killed). */
+export function poll(pid: number): number {
+  return (pollBinding(pid) as number) ?? -3;
+}
