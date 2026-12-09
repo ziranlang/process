@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -125,6 +126,47 @@ static ZxValue method_poll(ZxRuntime *r, ZxValue fn, const ZxValue *args,
   return zx_number(-3);
 }
 
+static ZxValue method_access(ZxRuntime *r, ZxValue fn, const ZxValue *args,
+                           size_t count) {
+  (void)r;
+  (void)fn;
+  char *path = zx_check_string(r, args, count, 0, NULL, "access");
+  int result = access(path, F_OK);
+  free(path);
+  return zx_number(result);
+}
+
+static ZxValue method_mkdir(ZxRuntime *r, ZxValue fn, const ZxValue *args,
+                           size_t count) {
+  (void)r;
+  (void)fn;
+  char *path = zx_check_string(r, args, count, 0, NULL, "mkdir");
+  int result = mkdir(path, 0777);
+  free(path);
+  return zx_number(result);
+}
+
+static ZxValue method_unlink(ZxRuntime *r, ZxValue fn, const ZxValue *args,
+                            size_t count) {
+  (void)r;
+  (void)fn;
+  char *path = zx_check_string(r, args, count, 0, NULL, "unlink");
+  int result = unlink(path);
+  free(path);
+  return zx_number(result);
+}
+
+static ZxValue method_rename(ZxRuntime *r, ZxValue fn, const ZxValue *args,
+                            size_t count) {
+  (void)r;
+  (void)fn;
+  char *from = zx_check_string(r, args, count, 0, NULL, "rename");
+  char *to = zx_check_string(r, args, count, 1, NULL, "rename");
+  int result = rename(from, to);
+  free(from);
+  free(to);
+  return zx_number(result);
+}
 static ZxValue method_exit(ZxRuntime *r, ZxValue fn, const ZxValue *args,
                            size_t count) {
   (void)r;
@@ -141,4 +183,8 @@ void zx_process_register(ZxRuntime *r, void *host) {
   zx_register_native(r, "process.spawn", method_spawn);
   zx_register_native(r, "process.poll", method_poll);
   zx_register_native(r, "process.exit", method_exit);
+  zx_register_native(r, "process.access", method_access);
+  zx_register_native(r, "process.mkdir", method_mkdir);
+  zx_register_native(r, "process.unlink", method_unlink);
+  zx_register_native(r, "process.rename", method_rename);
 }

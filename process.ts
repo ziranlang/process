@@ -11,6 +11,10 @@ const spawnBinding = native("process.spawn") as (
 ) => unknown;
 const pollBinding = native("process.poll") as (pid: number) => unknown;
 const exitBinding = native("process.exit") as (status: number) => unknown;
+const accessBinding = native("process.access") as (path: string) => unknown;
+const mkdirBinding = native("process.mkdir") as (path: string) => unknown;
+const unlinkBinding = native("process.unlink") as (path: string) => unknown;
+const renameBinding = native("process.rename") as (from: string, to: string) => unknown;
 
 /** The process argument words, including argv[0]. */
 export function argv(): string[] {
@@ -42,4 +46,23 @@ export function poll(pid: number): number {
 /** Ends the process with the given status. */
 export function exit(status: number): void {
   exitBinding(status);
+}
+/** Whether the path exists. */
+export function access(path: string): boolean {
+  return (accessBinding(path) as number) === 0;
+}
+
+/** Creates one directory; false when it already exists or fails. */
+export function mkdir(path: string): boolean {
+  return (mkdirBinding(path) as number) === 0;
+}
+
+/** Removes a file; false when it failed. */
+export function unlink(path: string): boolean {
+  return (unlinkBinding(path) as number) === 0;
+}
+
+/** Renames a file; false when it failed. */
+export function rename(from: string, to: string): boolean {
+  return (renameBinding(from, to) as number) === 0;
 }

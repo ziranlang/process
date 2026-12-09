@@ -14,6 +14,10 @@ fact access.
 errors, and otherwise the exit status (128 plus the signal number when the
 child was killed). `spawn` never waits; use `poll` from the frame loop.
 
+`access(path)` reports existence, `mkdir(path)` creates one directory,
+`unlink(path)` removes a file and `rename(from, to)` renames it. The
+Workbook save flow uses them for its atomic temp-file rename and cleanup.
+
 `exit(status)` ends the current process with the given status, flushing
 buffered output. Headless tools use it for real exit codes; the GUI host
 never calls it.
