@@ -31,16 +31,28 @@ static ZxValue method_argv(ZxRuntime *r, ZxValue fn, const ZxValue *args,
   if (!file) {
     return zx_array(r, NULL, 0);
   }
+  /* /proc/self/cmdline separates words with NUL bytes; split on them. */
   ZxValue items[512];
   size_t used = 0;
   char word[4096];
-  while (used < 512 && fgets(word, sizeof word, file)) {
-    size_t length = strlen(word);
-    if (length && word[length - 1] == '\n') {
-      word[length - 1] = 0;
-      length--;
+  size_t length = 0;
+  for (;;) {
+    int ch = fgetc(file);
+    int done = ch == EOF;
+    if (ch == EOF || ch == 0) {
+      word[length] = 0;
+      if (length > 0 && used < 512) {
+        items[used++] = zx_utf8(r, word);
+      }
+      length = 0;
+      if (done) {
+        break;
+      }
+      continue;
     }
-    items[used++] = zx_utf8(r, word);
+    if (length + 1 < sizeof word) {
+      word[length++] = (char)ch;
+    }
   }
   fclose(file);
   return zx_array(r, items, used);
@@ -149,7 +161,7 @@ static ZxValue method_wait(ZxRuntime *r, ZxValue fn, const ZxValue *args,
 }
 
 static ZxValue method_access(ZxRuntime *r, ZxValue fn, const ZxValue *args,
-                           size_t count) {
+                             size_t count) {
   (void)r;
   (void)fn;
   char *path = zx_check_string(r, args, count, 0, NULL, "access");
@@ -159,7 +171,7 @@ static ZxValue method_access(ZxRuntime *r, ZxValue fn, const ZxValue *args,
 }
 
 static ZxValue method_mkdir(ZxRuntime *r, ZxValue fn, const ZxValue *args,
-                           size_t count) {
+                            size_t count) {
   (void)r;
   (void)fn;
   char *path = zx_check_string(r, args, count, 0, NULL, "mkdir");
@@ -169,7 +181,7 @@ static ZxValue method_mkdir(ZxRuntime *r, ZxValue fn, const ZxValue *args,
 }
 
 static ZxValue method_unlink(ZxRuntime *r, ZxValue fn, const ZxValue *args,
-                            size_t count) {
+                             size_t count) {
   (void)r;
   (void)fn;
   char *path = zx_check_string(r, args, count, 0, NULL, "unlink");
@@ -179,7 +191,7 @@ static ZxValue method_unlink(ZxRuntime *r, ZxValue fn, const ZxValue *args,
 }
 
 static ZxValue method_rename(ZxRuntime *r, ZxValue fn, const ZxValue *args,
-                            size_t count) {
+                             size_t count) {
   (void)r;
   (void)fn;
   char *from = zx_check_string(r, args, count, 0, NULL, "rename");
@@ -189,6 +201,7 @@ static ZxValue method_rename(ZxRuntime *r, ZxValue fn, const ZxValue *args,
   free(to);
   return zx_number(result);
 }
+
 static ZxValue method_exit(ZxRuntime *r, ZxValue fn, const ZxValue *args,
                            size_t count) {
   (void)r;
