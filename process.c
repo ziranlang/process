@@ -126,6 +126,28 @@ static ZxValue method_poll(ZxRuntime *r, ZxValue fn, const ZxValue *args,
   return zx_number(-3);
 }
 
+static ZxValue method_wait(ZxRuntime *r, ZxValue fn, const ZxValue *args,
+                           size_t count) {
+  (void)r;
+  (void)fn;
+  int pid = (int)zx_check_number(args, count, 0, "wait");
+  if (pid <= 0) {
+    return zx_number(-2);
+  }
+  int status = 0;
+  pid_t done = waitpid(pid, &status, 0);
+  if (done < 0) {
+    return zx_number(errno == ECHILD ? -2 : -3);
+  }
+  if (WIFEXITED(status)) {
+    return zx_number(WEXITSTATUS(status));
+  }
+  if (WIFSIGNALED(status)) {
+    return zx_number(128 + WTERMSIG(status));
+  }
+  return zx_number(-3);
+}
+
 static ZxValue method_access(ZxRuntime *r, ZxValue fn, const ZxValue *args,
                            size_t count) {
   (void)r;
@@ -182,6 +204,7 @@ void zx_process_register(ZxRuntime *r, void *host) {
   zx_register_native(r, "process.env", method_env);
   zx_register_native(r, "process.spawn", method_spawn);
   zx_register_native(r, "process.poll", method_poll);
+  zx_register_native(r, "process.wait", method_wait);
   zx_register_native(r, "process.exit", method_exit);
   zx_register_native(r, "process.access", method_access);
   zx_register_native(r, "process.mkdir", method_mkdir);

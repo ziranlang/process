@@ -10,6 +10,7 @@ const spawnBinding = native("process.spawn") as (
   args: string[]
 ) => unknown;
 const pollBinding = native("process.poll") as (pid: number) => unknown;
+const waitBinding = native("process.wait") as (pid: number) => unknown;
 const exitBinding = native("process.exit") as (status: number) => unknown;
 const accessBinding = native("process.access") as (path: string) => unknown;
 const mkdirBinding = native("process.mkdir") as (path: string) => unknown;
@@ -41,6 +42,11 @@ export function spawn(path: string, args: string[]): number {
     (128 plus the signal number when killed). */
 export function poll(pid: number): number {
   return (pollBinding(pid) as number) ?? -3;
+}
+
+/** Like poll, but blocks until the child exits. */
+export function wait(pid: number): number {
+  return (waitBinding(pid) as number) ?? -3;
 }
 
 /** Ends the process with the given status. */

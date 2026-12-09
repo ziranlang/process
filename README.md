@@ -8,11 +8,12 @@ fact access.
 
 - Sources: `process.c` (C natives), `process.ts` (typed surface).
 - Registration: `zx_process_register` binds `process.argv`, `process.exePath`,
-  `process.env`, `process.spawn` and `process.poll`.
+  `process.env`, `process.spawn`, `process.poll` and `process.wait`.
 
 `poll` returns -1 while the child runs, -2 when it was already reaped, -3 on
 errors, and otherwise the exit status (128 plus the signal number when the
 child was killed). `spawn` never waits; use `poll` from the frame loop.
+`wait(pid)` blocks until the child exits and returns the same statuses.
 
 `access(path)` reports existence, `mkdir(path)` creates one directory,
 `unlink(path)` removes a file and `rename(from, to)` renames it. The
