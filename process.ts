@@ -10,6 +10,7 @@ const spawnBinding = native("process.spawn") as (
   args: string[]
 ) => unknown;
 const pollBinding = native("process.poll") as (pid: number) => unknown;
+const exitBinding = native("process.exit") as (status: number) => unknown;
 
 /** The process argument words, including argv[0]. */
 export function argv(): string[] {
@@ -36,4 +37,9 @@ export function spawn(path: string, args: string[]): number {
     (128 plus the signal number when killed). */
 export function poll(pid: number): number {
   return (pollBinding(pid) as number) ?? -3;
+}
+
+/** Ends the process with the given status. */
+export function exit(status: number): void {
+  exitBinding(status);
 }

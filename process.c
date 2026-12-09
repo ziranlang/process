@@ -125,6 +125,14 @@ static ZxValue method_poll(ZxRuntime *r, ZxValue fn, const ZxValue *args,
   return zx_number(-3);
 }
 
+static ZxValue method_exit(ZxRuntime *r, ZxValue fn, const ZxValue *args,
+                           size_t count) {
+  (void)r;
+  (void)fn;
+  int status = (int)zx_check_number(args, count, 0, "exit");
+  exit(status);
+}
+
 void zx_process_register(ZxRuntime *r, void *host) {
   (void)host;
   zx_register_native(r, "process.argv", method_argv);
@@ -132,4 +140,5 @@ void zx_process_register(ZxRuntime *r, void *host) {
   zx_register_native(r, "process.env", method_env);
   zx_register_native(r, "process.spawn", method_spawn);
   zx_register_native(r, "process.poll", method_poll);
+  zx_register_native(r, "process.exit", method_exit);
 }

@@ -13,3 +13,7 @@ fact access.
 `poll` returns -1 while the child runs, -2 when it was already reaped, -3 on
 errors, and otherwise the exit status (128 plus the signal number when the
 child was killed). `spawn` never waits; use `poll` from the frame loop.
+
+`exit(status)` ends the current process with the given status, flushing
+buffered output. Headless tools use it for real exit codes; the GUI host
+never calls it.
