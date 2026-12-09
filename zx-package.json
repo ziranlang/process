@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "name": "ziran/process",
+  "description": "Native process arguments and child-process bindings for Tao applications.",
+  "entries": {
+    "process": {
+      "source": "process.ts",
+      "kind": "library"
+    }
+  },
+  "hosts": {
+    "native": "native.json"
+  }
+}
