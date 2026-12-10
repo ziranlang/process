@@ -284,6 +284,41 @@ static ZxValue method_read_text(ZxRuntime *r, ZxValue fn, const ZxValue *args,
   return result;
 }
 
+static ZxValue method_read_input(ZxRuntime *r, ZxValue fn, const ZxValue *args,
+                                 size_t count) {
+  (void)fn;
+  if (count != 1 || args[0].type != ZX_NUMBER ||
+      !(args[0].number >= 0 && args[0].number <= TEXT_LIMIT)) {
+    zx_error("readInput needs a byte limit up to 16 MiB");
+  }
+  size_t limit = (size_t)args[0].number, used = 0;
+  char *buffer = malloc(limit + 1);
+  int ok = buffer != NULL;
+  while (ok) {
+    ssize_t got = read(STDIN_FILENO, buffer + used, limit + 1 - used);
+    if (got < 0 && errno == EINTR) {
+      continue;
+    }
+    if (got < 0) {
+      ok = 0;
+    } else if (got == 0) {
+      break;
+    } else {
+      used += (size_t)got;
+      ok = used <= limit;
+    }
+  }
+  ZxValue result = ok ? zx_utf8_bytes(r, buffer, used) : zx_void();
+  if (buffer) {
+    volatile char *wipe = buffer;
+    for (size_t i = 0; i < used && i <= limit; i++) {
+      wipe[i] = 0;
+    }
+    free(buffer);
+  }
+  return result;
+}
+
 /* Keep the status bindings available for callers of the raw natives. */
 static ZxValue method_access_ok(ZxRuntime *r, ZxValue fn, const ZxValue *args,
                                 size_t count) {
@@ -454,6 +489,7 @@ void zx_process_register(ZxRuntime *r, void *host) {
   zx_register_native(r, "process.readSecret", method_read_secret);
   zx_register_native(r, "process.writeError", method_write_error);
   zx_register_native(r, "process.readText", method_read_text);
+  zx_register_native(r, "process.readInput", method_read_input);
   zx_register_native(r, "process.access", method_access);
   zx_register_native(r, "process.accessOk", method_access_ok);
   zx_register_native(r, "process.mkdir", method_mkdir);

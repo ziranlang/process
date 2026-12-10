@@ -15,6 +15,9 @@ const spawnBinding = native("process.spawn") as (
 const pollBinding = native("process.poll") as (pid: number) => number;
 const waitBinding = native("process.wait") as (pid: number) => number;
 const exitBinding = native("process.exit") as (status: number) => void;
+const readInputBinding = native("process.readInput") as (
+  maxBytes: number
+) => string | undefined;
 const readTextBinding = native("process.readText") as (
   path: string,
   maxBytes: number
@@ -102,4 +105,8 @@ export function writeError(text: string): boolean {
 
 export function readText(path: string, maxBytes: number): string | null | undefined {
   return readTextBinding(path, maxBytes);
+}
+
+export function readInput(maxBytes: number): string | undefined {
+  return readInputBinding(maxBytes);
 }

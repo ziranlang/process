@@ -36,7 +36,9 @@ whether all of it was written.
 `readText(path, maxBytes)` reads a regular file of at most `maxBytes` bytes,
 up to 16 MiB, as UTF-8 text. It returns null when the file does not exist and
 undefined when it is not a regular file, is larger than the limit or cannot be
-read. The read buffer is cleared before returning.
+read. The read buffer is cleared before returning. `readInput(maxBytes)`
+reads standard input to its end in the same way and returns undefined when it
+is longer than the limit or cannot be read.
 
 `argv()` keeps every argument word as given, including empty words.
 `env(name)` treats an empty value like an unset one, and `envExact(name)`
