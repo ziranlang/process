@@ -67,12 +67,23 @@ static ZxValue method_exe_path(ZxRuntime *r, ZxValue fn, const ZxValue *args,
   return path ? zx_utf8(r, path) : zx_null();
 }
 
-static ZxValue method_env(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t count) {
-  (void)fn;
+static ZxValue environment_value(ZxRuntime *r, const ZxValue *args, size_t count,
+                                 int empty_is_null) {
   char *name = zx_check_string(r, args, count, 0, NULL, "env");
   const char *value = getenv(name);
   free(name);
-  return value ? zx_utf8(r, value) : zx_null();
+  return value && (*value || !empty_is_null) ? zx_utf8(r, value) : zx_null();
+}
+
+static ZxValue method_env(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t count) {
+  (void)fn;
+  return environment_value(r, args, count, 0);
+}
+
+static ZxValue method_env_value(ZxRuntime *r, ZxValue fn, const ZxValue *args,
+                                size_t count) {
+  (void)fn;
+  return environment_value(r, args, count, 1);
 }
 
 static ZxValue method_spawn(ZxRuntime *r, ZxValue fn, const ZxValue *args,
@@ -202,6 +213,27 @@ static ZxValue method_rename(ZxRuntime *r, ZxValue fn, const ZxValue *args,
   return zx_number(result);
 }
 
+/* Keep the status bindings available for callers of the raw natives. */
+static ZxValue method_access_ok(ZxRuntime *r, ZxValue fn, const ZxValue *args,
+                                size_t count) {
+  return zx_boolean(method_access(r, fn, args, count).number == 0);
+}
+
+static ZxValue method_mkdir_ok(ZxRuntime *r, ZxValue fn, const ZxValue *args,
+                               size_t count) {
+  return zx_boolean(method_mkdir(r, fn, args, count).number == 0);
+}
+
+static ZxValue method_unlink_ok(ZxRuntime *r, ZxValue fn, const ZxValue *args,
+                                size_t count) {
+  return zx_boolean(method_unlink(r, fn, args, count).number == 0);
+}
+
+static ZxValue method_rename_ok(ZxRuntime *r, ZxValue fn, const ZxValue *args,
+                                size_t count) {
+  return zx_boolean(method_rename(r, fn, args, count).number == 0);
+}
+
 static ZxValue method_exit(ZxRuntime *r, ZxValue fn, const ZxValue *args,
                            size_t count) {
   (void)r;
@@ -215,12 +247,17 @@ void zx_process_register(ZxRuntime *r, void *host) {
   zx_register_native(r, "process.argv", method_argv);
   zx_register_native(r, "process.exePath", method_exe_path);
   zx_register_native(r, "process.env", method_env);
+  zx_register_native(r, "process.envValue", method_env_value);
   zx_register_native(r, "process.spawn", method_spawn);
   zx_register_native(r, "process.poll", method_poll);
   zx_register_native(r, "process.wait", method_wait);
   zx_register_native(r, "process.exit", method_exit);
   zx_register_native(r, "process.access", method_access);
+  zx_register_native(r, "process.accessOk", method_access_ok);
   zx_register_native(r, "process.mkdir", method_mkdir);
+  zx_register_native(r, "process.mkdirOk", method_mkdir_ok);
   zx_register_native(r, "process.unlink", method_unlink);
+  zx_register_native(r, "process.unlinkOk", method_unlink_ok);
   zx_register_native(r, "process.rename", method_rename);
+  zx_register_native(r, "process.renameOk", method_rename_ok);
 }

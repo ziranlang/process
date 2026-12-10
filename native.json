@@ -3,5 +3,8 @@
   "native": {
     "sources": ["process.c"],
     "packages": []
+  },
+  "android": {
+    "sources": ["process.c"]
   }
 }
