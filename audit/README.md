@@ -1,12 +1,12 @@
 # Process source review
 
-Internal source review dated 2026-12-10 at `b53abcd`.
+Internal source review dated 2026-12-10 at `93db6a5`.
 
 The typed entry reads the argument words, including empty ones, environment
 values with or without empty-as-unset, and executable path, spawns, polls and
 waits for children, exits, checks, creates, removes and renames paths, reads one
-secret line without echo, reads bounded text files and writes to stderr. The C
-natives run on Linux and Android.
+secret line without echo, reads bounded text files and standard input and writes
+to stderr. The C natives run on Linux and Android.
 
 Local checks built a command-line program with this module under
 AddressSanitizer and UndefinedBehaviorSanitizer and drove readSecret through a
@@ -19,7 +19,9 @@ files and symbolic links to them within the limit, null for a missing file, and
 undefined for a file over the limit, a directory, a FIFO and /dev/zero, and it
 read /proc files that report a size of zero. argv returned empty words, a
 5000-byte word and 700 words unchanged, and envExact returned an empty value as
-the empty string while env returned null.
+the empty string while env returned null. readInput returned piped and
+redirected input within the limit, an empty input as the empty string, and
+undefined for input over the limit and for a directory on standard input.
 
 ## Open findings
 
@@ -74,5 +76,5 @@ standard input there.
 
 The review does not cover programs started through spawn.
 
-[Reviewed C natives](https://git.waozi.xyz/ziran/process/src/commit/b53abcdc3b5f625bb1dc6b31aa05a985d504e6d7/process.c)
-[Reviewed typed entry](https://git.waozi.xyz/ziran/process/src/commit/b53abcdc3b5f625bb1dc6b31aa05a985d504e6d7/process.ts)
+[Reviewed C natives](https://git.waozi.xyz/ziran/process/src/commit/93db6a5bd07036b43950cb51eebed90ff4f28221/process.c)
+[Reviewed typed entry](https://git.waozi.xyz/ziran/process/src/commit/93db6a5bd07036b43950cb51eebed90ff4f28221/process.ts)
