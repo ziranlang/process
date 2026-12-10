@@ -12,7 +12,8 @@ fact access.
 
 `poll` returns -1 while the child runs, -2 when it was already reaped, -3 on
 errors, and otherwise the exit status (128 plus the signal number when the
-child was killed). `spawn` never waits; use `poll` from the frame loop.
+child was killed). `spawn` never waits; use `poll` from the frame loop. A
+program name without a slash is looked up on `PATH`, like `execvp`.
 `wait(pid)` blocks until the child exits and returns the same statuses.
 
 `access(path)` reports existence, `mkdir(path)` creates one directory,

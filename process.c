@@ -100,7 +100,7 @@ static ZxValue method_spawn(ZxRuntime *r, ZxValue fn, const ZxValue *args,
   }
   pid_t child = fork();
   if (child == 0) {
-    execv(path, (char *const *)argv);
+    execvp(path, (char *const *)argv);
     _exit(127);
   }
   for (size_t i = 1; i < used; i++) {
