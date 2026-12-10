@@ -1,6 +1,6 @@
 # process
 
-Process bindings for Tao on Linux and Android: the argument words, one
+Process bindings for Ziran on Linux and Android: the argument words, one
 environment variable, the running executable path, and fork/exec/poll for
 short-lived helper children. The Workbook app uses spawn/poll to run its
 `cell` ODS writer without blocking the UI; everything else is read-only host
