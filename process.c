@@ -221,6 +221,55 @@ static ZxValue method_rename(ZxRuntime *r, ZxValue fn, const ZxValue *args,
   return zx_number(result);
 }
 
+#define TEXT_LIMIT (16 * 1024 * 1024)
+
+static ZxValue method_read_text(ZxRuntime *r, ZxValue fn, const ZxValue *args,
+                                size_t count) {
+  (void)fn;
+  if (count != 2 || args[0].type != ZX_STRING || args[1].type != ZX_NUMBER ||
+      !(args[1].number >= 0 && args[1].number <= TEXT_LIMIT)) {
+    zx_error("readText needs a path and a byte limit up to 16 MiB");
+  }
+  size_t limit = (size_t)args[1].number;
+  char *path = zx_check_string(r, args, count, 0, NULL, "readText");
+  int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOCTTY | O_NONBLOCK);
+  int missing = fd < 0 && errno == ENOENT;
+  free(path);
+  if (fd < 0) {
+    return missing ? zx_null() : zx_void();
+  }
+  struct stat info;
+  char *buffer = NULL;
+  size_t used = 0;
+  int ok = !fstat(fd, &info) && S_ISREG(info.st_mode) && info.st_size >= 0 &&
+           (unsigned long long)info.st_size <= limit &&
+           (buffer = malloc(limit + 1)) != NULL;
+  while (ok) {
+    ssize_t got = read(fd, buffer + used, limit + 1 - used);
+    if (got < 0 && errno == EINTR) {
+      continue;
+    }
+    if (got < 0) {
+      ok = 0;
+    } else if (got == 0) {
+      break;
+    } else {
+      used += (size_t)got;
+      ok = used <= limit;
+    }
+  }
+  close(fd);
+  ZxValue result = ok ? zx_utf8_bytes(r, buffer, used) : zx_void();
+  if (buffer) {
+    volatile char *wipe = buffer;
+    for (size_t i = 0; i < used && i <= limit; i++) {
+      wipe[i] = 0;
+    }
+    free(buffer);
+  }
+  return result;
+}
+
 /* Keep the status bindings available for callers of the raw natives. */
 static ZxValue method_access_ok(ZxRuntime *r, ZxValue fn, const ZxValue *args,
                                 size_t count) {
@@ -390,6 +439,7 @@ void zx_process_register(ZxRuntime *r, void *host) {
   zx_register_native(r, "process.exit", method_exit);
   zx_register_native(r, "process.readSecret", method_read_secret);
   zx_register_native(r, "process.writeError", method_write_error);
+  zx_register_native(r, "process.readText", method_read_text);
   zx_register_native(r, "process.access", method_access);
   zx_register_native(r, "process.accessOk", method_access_ok);
   zx_register_native(r, "process.mkdir", method_mkdir);

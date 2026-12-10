@@ -33,3 +33,7 @@ Ctrl-C, Ctrl-D, a NUL byte, a line of 1024 bytes or more and an unreadable
 input return null. The read buffer is cleared before returning.
 `writeError(text)` writes text to stderr without a newline and reports
 whether all of it was written.
+`readText(path, maxBytes)` reads a regular file of at most `maxBytes` bytes,
+up to 16 MiB, as UTF-8 text. It returns null when the file does not exist and
+undefined when it is not a regular file, is larger than the limit or cannot be
+read. The read buffer is cleared before returning.

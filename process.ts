@@ -14,6 +14,10 @@ const spawnBinding = native("process.spawn") as (
 const pollBinding = native("process.poll") as (pid: number) => number;
 const waitBinding = native("process.wait") as (pid: number) => number;
 const exitBinding = native("process.exit") as (status: number) => void;
+const readTextBinding = native("process.readText") as (
+  path: string,
+  maxBytes: number
+) => string | null | undefined;
 const writeErrorBinding = native("process.writeError") as (text: string) => boolean;
 const readSecretBinding = native("process.readSecret") as (
   prompt: string
@@ -88,4 +92,8 @@ export function readSecret(prompt: string): string | null {
 
 export function writeError(text: string): boolean {
   return writeErrorBinding(text);
+}
+
+export function readText(path: string, maxBytes: number): string | null | undefined {
+  return readTextBinding(path, maxBytes);
 }
