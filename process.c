@@ -5,12 +5,20 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <termios.h>
 #include <unistd.h>
+
+#define SECRET_LIMIT 1024
+
+static struct termios secret_terminal;
+static volatile sig_atomic_t secret_restore;
+static const int secret_signals[] = {SIGHUP, SIGINT, SIGQUIT, SIGTERM};
 
 static char *self_executable(void) {
   static char path[4096];
@@ -242,6 +250,134 @@ static ZxValue method_exit(ZxRuntime *r, ZxValue fn, const ZxValue *args,
   exit(status);
 }
 
+static void restore_terminal_on_signal(int signal_number) {
+  if (secret_restore) {
+    tcsetattr(STDIN_FILENO, TCSAFLUSH, &secret_terminal);
+    (void)!write(STDERR_FILENO, "\n", 1);
+  }
+  _exit(128 + signal_number);
+}
+
+static int read_byte(unsigned char *byte) {
+  for (;;) {
+    ssize_t count = read(STDIN_FILENO, byte, 1);
+    if (count < 0 && errno == EINTR) {
+      continue;
+    }
+    return count == 1;
+  }
+}
+
+static int read_secret_line(unsigned char *buffer, size_t *used, int terminal) {
+  *used = 0;
+  for (;;) {
+    unsigned char byte;
+    if (!read_byte(&byte)) {
+      return *used > 0;
+    }
+    if (byte == 0 || byte == 3 || byte == 4) {
+      return 0;
+    }
+    if (terminal && (byte == 8 || byte == 127)) {
+      if (*used) {
+        buffer[--*used] = 0;
+      }
+      continue;
+    }
+    if (terminal && byte == 21) {
+      memset(buffer, 0, SECRET_LIMIT);
+      *used = 0;
+      continue;
+    }
+    if (byte == '\n' || (terminal && byte == '\r')) {
+      if (*used && buffer[*used - 1] == '\r') {
+        buffer[--*used] = 0;
+      }
+      return 1;
+    }
+    if (*used + 1 >= SECRET_LIMIT) {
+      return 0;
+    }
+    buffer[(*used)++] = byte;
+  }
+}
+
+static ZxValue method_read_secret(ZxRuntime *r, ZxValue fn, const ZxValue *args,
+                                  size_t count) {
+  (void)fn;
+  char *prompt = zx_check_string(r, args, count, 0, NULL, "readSecret");
+  int terminal = isatty(STDIN_FILENO);
+  struct sigaction previous[4];
+  if (terminal) {
+    struct termios quiet;
+    if (tcgetattr(STDIN_FILENO, &secret_terminal)) {
+      free(prompt);
+      return zx_null();
+    }
+    struct sigaction action = {0};
+    action.sa_handler = restore_terminal_on_signal;
+    sigemptyset(&action.sa_mask);
+    for (int i = 0; i < 4; i++) {
+      sigaction(secret_signals[i], &action, &previous[i]);
+    }
+    secret_restore = 1;
+    quiet = secret_terminal;
+    quiet.c_lflag &= ~(tcflag_t)(ECHO | ECHONL | ICANON | ISIG | IEXTEN);
+    quiet.c_cc[VMIN] = 1;
+    quiet.c_cc[VTIME] = 0;
+    if (tcsetattr(STDIN_FILENO, TCSAFLUSH, &quiet)) {
+      secret_restore = 0;
+      for (int i = 0; i < 4; i++) {
+        sigaction(secret_signals[i], &previous[i], NULL);
+      }
+      free(prompt);
+      return zx_null();
+    }
+    (void)!write(STDERR_FILENO, prompt, strlen(prompt));
+  }
+  free(prompt);
+  unsigned char buffer[SECRET_LIMIT] = {0};
+  size_t used = 0;
+  int ok = read_secret_line(buffer, &used, terminal);
+  if (terminal) {
+    tcsetattr(STDIN_FILENO, TCSAFLUSH, &secret_terminal);
+    secret_restore = 0;
+    for (int i = 0; i < 4; i++) {
+      sigaction(secret_signals[i], &previous[i], NULL);
+    }
+    (void)!write(STDERR_FILENO, "\n", 1);
+  }
+  ZxValue result = ok ? zx_utf8_bytes(r, (const char *)buffer, used) : zx_null();
+  volatile unsigned char *wipe = buffer;
+  for (size_t i = 0; i < sizeof buffer; i++) {
+    wipe[i] = 0;
+  }
+  return result;
+}
+
+static ZxValue method_write_error(ZxRuntime *r, ZxValue fn, const ZxValue *args,
+                                  size_t count) {
+  (void)fn;
+  if (count < 1 || args[0].type != ZX_STRING) {
+    zx_error("writeError needs a string");
+  }
+  size_t length = 0;
+  char *text = zx_to_utf8_bytes(r, args[0], &length);
+  size_t written = 0;
+  while (written < length) {
+    ssize_t result = write(STDERR_FILENO, text + written, length - written);
+    if (result < 0 && errno == EINTR) {
+      continue;
+    }
+    if (result <= 0) {
+      break;
+    }
+    written += (size_t)result;
+  }
+  free(text);
+  return zx_boolean(written == length);
+}
+
 void zx_process_register(ZxRuntime *r, void *host) {
   (void)host;
   zx_register_native(r, "process.argv", method_argv);
@@ -252,6 +388,8 @@ void zx_process_register(ZxRuntime *r, void *host) {
   zx_register_native(r, "process.poll", method_poll);
   zx_register_native(r, "process.wait", method_wait);
   zx_register_native(r, "process.exit", method_exit);
+  zx_register_native(r, "process.readSecret", method_read_secret);
+  zx_register_native(r, "process.writeError", method_write_error);
   zx_register_native(r, "process.access", method_access);
   zx_register_native(r, "process.accessOk", method_access_ok);
   zx_register_native(r, "process.mkdir", method_mkdir);

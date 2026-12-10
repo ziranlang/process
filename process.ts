@@ -14,6 +14,10 @@ const spawnBinding = native("process.spawn") as (
 const pollBinding = native("process.poll") as (pid: number) => number;
 const waitBinding = native("process.wait") as (pid: number) => number;
 const exitBinding = native("process.exit") as (status: number) => void;
+const writeErrorBinding = native("process.writeError") as (text: string) => boolean;
+const readSecretBinding = native("process.readSecret") as (
+  prompt: string
+) => string | null;
 const accessBinding = native("process.accessOk") as (path: string) => boolean;
 const mkdirBinding = native("process.mkdirOk") as (path: string) => boolean;
 const unlinkBinding = native("process.unlinkOk") as (path: string) => boolean;
@@ -76,4 +80,12 @@ export function unlink(path: string): boolean {
 /** Renames a file; false when it failed. */
 export function rename(from: string, to: string): boolean {
   return renameBinding(from, to);
+}
+
+export function readSecret(prompt: string): string | null {
+  return readSecretBinding(prompt);
+}
+
+export function writeError(text: string): boolean {
+  return writeErrorBinding(text);
 }

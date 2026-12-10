@@ -23,3 +23,13 @@ Workbook save flow uses them for its atomic temp-file rename and cleanup.
 `exit(status)` ends the current process with the given status, flushing
 buffered output. Headless tools use it for real exit codes; the GUI host
 never calls it.
+
+`readSecret(prompt)` reads one line without echo. On a terminal it writes the
+prompt to stderr, turns off echo, canonical input and signal keys, and treats
+Backspace and Ctrl-U as edits. It restores the terminal settings before
+returning and when SIGHUP, SIGINT, SIGQUIT or SIGTERM arrives, then exits with
+128 plus the signal number. Without a terminal it reads one line as typed.
+Ctrl-C, Ctrl-D, a NUL byte, a line of 1024 bytes or more and an unreadable
+input return null. The read buffer is cleared before returning.
+`writeError(text)` writes text to stderr without a newline and reports
+whether all of it was written.
