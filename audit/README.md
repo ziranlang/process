@@ -57,3 +57,6 @@ The review does not cover programs started through spawn.
 
 [Reviewed C natives](https://git.waozi.xyz/ziran/process/src/commit/3bb6ebd259ec7b458c234a33c241474e9b700054/process.c)
 [Reviewed typed entry](https://git.waozi.xyz/ziran/process/src/commit/3bb6ebd259ec7b458c234a33c241474e9b700054/process.ts)
+
+The manifest follow-up at `fa5ecb39c801` verified the description edit.
+All other manifest fields and reviewed source fingerprints matched.

@@ -9,7 +9,7 @@
     "native.json": "94b69d3efb0ec36deca8d10d2bfa4333fb6c4d204deddf4f045de46c88cc8feb",
     "process.c": "93be11618999e84cb824dc2bc4f77669d72634514a6a26bfd44c8b76e4a93138",
     "process.ts": "727f1a0686a84c4e429e52d64d8f6c190182d3ae6504eefefaac51ef22e8b53a",
-    "zx-package.json": "fb596bd32d6e10b22c7327a8556a5487dac00edf7269741736ca331d60f6f386"
+    "zx-package.json": "e413b1d0c12cf5b4dfcb20e8e4ffe3556274c424b9969c40ac8448e0c6eef550"
   },
   "status": "reviewed-with-findings",
   "findings": [
@@ -71,5 +71,16 @@
     }
   ],
   "scope": "The typed entry reads the argument words, environment and executable path, spawns, polls and waits for children, exits, checks, creates, removes and renames paths, reads one secret line without echo and writes to stderr. The C natives run on Linux and Android.",
-  "verification": "Local checks built a command-line program with this module under AddressSanitizer and UndefinedBehaviorSanitizer and drove readSecret through a pseudo-terminal. Typed input was never echoed, Backspace and Ctrl-U edited the line, Ctrl-C and Ctrl-D returned null, SIGTERM and SIGHUP exited with 143 and 129, and echo and canonical input were restored after every case. Piped input returned the line, a 2000-byte line returned null, and writeError reached stderr on the terminal and through a pipe."
+  "verification": "Local checks built a command-line program with this module under AddressSanitizer and UndefinedBehaviorSanitizer and drove readSecret through a pseudo-terminal. Typed input was never echoed, Backspace and Ctrl-U edited the line, Ctrl-C and Ctrl-D returned null, SIGTERM and SIGHUP exited with 143 and 129, and echo and canonical input were restored after every case. Piped input returned the line, a 2000-byte line returned null, and writeError reached stderr on the terminal and through a pipe.",
+  "follow_up_reviews": [
+    {
+      "reviewed_at": "2026-12-10",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "fa5ecb39c801dbceaea4a796effa4ffcac5a0d9d",
+      "files": [
+        "zx-package.json"
+      ],
+      "scope": "Compared the manifest with the preceding review. The description is the only changed field. All other reviewed source fingerprints matched."
+    }
+  ]
 }
