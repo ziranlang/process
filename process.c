@@ -1,4 +1,4 @@
-// Process bindings for Tao: argv, environment, executable path and
+// Process bindings for Ziran: argv, environment, executable path and
 // child spawn/poll for Linux and Android hosts.
 
 #include "zx/runtime.h"
