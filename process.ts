@@ -6,6 +6,7 @@ import { native } from "ziran";
 
 const argvBinding = native("process.argv") as () => string[];
 const exePathBinding = native("process.exePath") as () => string | null;
+const envExactBinding = native("process.env") as (name: string) => string | null;
 const envBinding = native("process.envValue") as (name: string) => string | null;
 const spawnBinding = native("process.spawn") as (
   path: string,
@@ -40,9 +41,14 @@ export function exePath(): string | null {
   return exePathBinding();
 }
 
-/** One environment variable, or null when unset. */
+/** One environment variable, or null when unset or empty. */
 export function env(name: string): string | null {
   return envBinding(name);
+}
+
+/** One environment variable as set, including an empty value, or null when unset. */
+export function envExact(name: string): string | null {
+  return envExactBinding(name);
 }
 
 /** Replaces the current process image in a forked child; returns the pid,

@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,35 +36,48 @@ static ZxValue method_argv(ZxRuntime *r, ZxValue fn, const ZxValue *args,
   (void)fn;
   (void)args;
   (void)count;
-  FILE *file = fopen("/proc/self/cmdline", "rb");
-  if (!file) {
-    return zx_array(r, NULL, 0);
+  ZxValue result = zx_array(r, NULL, 0);
+  int fd = open("/proc/self/cmdline", O_RDONLY | O_CLOEXEC);
+  if (fd < 0) {
+    return result;
   }
-  /* /proc/self/cmdline separates words with NUL bytes; split on them. */
-  ZxValue items[512];
-  size_t used = 0;
-  char word[4096];
-  size_t length = 0;
-  for (;;) {
-    int ch = fgetc(file);
-    int done = ch == EOF;
-    if (ch == EOF || ch == 0) {
-      word[length] = 0;
-      if (length > 0 && used < 512) {
-        items[used++] = zx_utf8(r, word);
-      }
-      length = 0;
-      if (done) {
+  size_t size = 0, capacity = 4096;
+  char *bytes = malloc(capacity);
+  while (bytes) {
+    if (size == capacity) {
+      char *grown = capacity > SIZE_MAX / 2 ? NULL : realloc(bytes, capacity * 2);
+      if (!grown) {
+        free(bytes);
+        bytes = NULL;
         break;
       }
+      bytes = grown;
+      capacity *= 2;
+    }
+    ssize_t got = read(fd, bytes + size, capacity - size);
+    if (got < 0 && errno == EINTR) {
       continue;
     }
-    if (length + 1 < sizeof word) {
-      word[length++] = (char)ch;
+    if (got <= 0) {
+      break;
+    }
+    size += (size_t)got;
+  }
+  close(fd);
+  if (!bytes) {
+    return result;
+  }
+  /* /proc/self/cmdline ends every word, including empty ones, with a NUL. */
+  size_t start = 0, used = 0;
+  for (size_t at = 0; at <= size; at++) {
+    if (at == size ? at > start : bytes[at] == 0) {
+      zx_set(r, result, zx_number((double)used++),
+             zx_utf8_bytes(r, bytes + start, at - start));
+      start = at + 1;
     }
   }
-  fclose(file);
-  return zx_array(r, items, used);
+  free(bytes);
+  return result;
 }
 
 static ZxValue method_exe_path(ZxRuntime *r, ZxValue fn, const ZxValue *args,

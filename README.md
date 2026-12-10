@@ -37,3 +37,7 @@ whether all of it was written.
 up to 16 MiB, as UTF-8 text. It returns null when the file does not exist and
 undefined when it is not a regular file, is larger than the limit or cannot be
 read. The read buffer is cleared before returning.
+
+`argv()` keeps every argument word as given, including empty words.
+`env(name)` treats an empty value like an unset one, and `envExact(name)`
+returns an empty value as the empty string.
