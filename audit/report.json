@@ -7,7 +7,7 @@
   "source_commit": "93db6a5bd07036b43950cb51eebed90ff4f28221",
   "source_files": {
     "native.json": "94b69d3efb0ec36deca8d10d2bfa4333fb6c4d204deddf4f045de46c88cc8feb",
-    "process.c": "a85fe8a5a4efe57574006d285f1192c278a8335d8a9e4247127e485399c67229",
+    "process.c": "9887c28dfe59b94f566f6fae2aec426dda24d57757bce209eed2f6b8d62aee01",
     "process.ts": "7c1d766386f1635d4b6d5972a6a463bce55e2d128c54cfab77398f6d0ab2944b",
     "zx-package.json": "e413b1d0c12cf5b4dfcb20e8e4ffe3556274c424b9969c40ac8448e0c6eef550"
   },
@@ -93,6 +93,15 @@
         "zx-package.json"
       ],
       "scope": "Compared the manifest with the preceding review. The description is the only changed field. All other reviewed source fingerprints matched."
+    },
+    {
+      "reviewed_at": "2026-12-10",
+      "reviewer": "Claude-assisted internal review",
+      "source_commit": "836823f5d917c8a6c6956d2028bf51bf9ae1c971",
+      "files": [
+        "process.c"
+      ],
+      "scope": "Compared process.c with the preceding reviewed version. The only change is wording in one comment; no code, declaration or behavior changed. All other reviewed source fingerprints matched."
     }
   ]
 }
