@@ -4,11 +4,11 @@
   "audit_kind": "source-review",
   "reviewer": "Claude-assisted internal review",
   "reviewed_at": "2026-12-10",
-  "source_commit": "3bb6ebd259ec7b458c234a33c241474e9b700054",
+  "source_commit": "38520edabda7e8948db4101f2f1d25f5761d1ad9",
   "source_files": {
     "native.json": "94b69d3efb0ec36deca8d10d2bfa4333fb6c4d204deddf4f045de46c88cc8feb",
-    "process.c": "93be11618999e84cb824dc2bc4f77669d72634514a6a26bfd44c8b76e4a93138",
-    "process.ts": "727f1a0686a84c4e429e52d64d8f6c190182d3ae6504eefefaac51ef22e8b53a",
+    "process.c": "8bc8caed5220e57371bc0622f3b06f995f3ee66f94bf07a4ca9ae5186aad5051",
+    "process.ts": "4d8df38eccaa0fed9dae050fe0ef70a5e87d99baa6e7f006de6c7667a57d16c4",
     "zx-package.json": "e413b1d0c12cf5b4dfcb20e8e4ffe3556274c424b9969c40ac8448e0c6eef550"
   },
   "status": "reviewed-with-findings",
@@ -47,6 +47,18 @@
       ],
       "evidence": "While prompting on a terminal, the module replaces the SIGHUP, SIGINT, SIGQUIT and SIGTERM handlers, restores the terminal and exits with 128 plus the signal. The previous handlers return afterwards.",
       "recommendation": "Use readSecret in command-line programs that accept ending on these signals while prompting."
+    },
+    {
+      "id": "PROCESS-4",
+      "severity": "low",
+      "status": "open",
+      "title": "readText reads any path the caller names",
+      "files": [
+        "process.c",
+        "process.ts"
+      ],
+      "evidence": "readText follows symbolic links and reads any regular file the process can open, including files under /proc.",
+      "recommendation": "Hosts pass only paths they chose or the user named on the command line, never paths from a guest or a document."
     }
   ],
   "limitations": [
@@ -61,26 +73,15 @@
   "references": [
     {
       "title": "Reviewed C natives",
-      "url": "https://git.waozi.xyz/ziran/process/src/commit/3bb6ebd259ec7b458c234a33c241474e9b700054/process.c",
+      "url": "https://git.waozi.xyz/ziran/process/src/commit/38520edabda7e8948db4101f2f1d25f5761d1ad9/process.c",
       "accessed_at": "2026-12-10"
     },
     {
       "title": "Reviewed typed entry",
-      "url": "https://git.waozi.xyz/ziran/process/src/commit/3bb6ebd259ec7b458c234a33c241474e9b700054/process.ts",
+      "url": "https://git.waozi.xyz/ziran/process/src/commit/38520edabda7e8948db4101f2f1d25f5761d1ad9/process.ts",
       "accessed_at": "2026-12-10"
     }
   ],
-  "scope": "The typed entry reads the argument words, environment and executable path, spawns, polls and waits for children, exits, checks, creates, removes and renames paths, reads one secret line without echo and writes to stderr. The C natives run on Linux and Android.",
-  "verification": "Local checks built a command-line program with this module under AddressSanitizer and UndefinedBehaviorSanitizer and drove readSecret through a pseudo-terminal. Typed input was never echoed, Backspace and Ctrl-U edited the line, Ctrl-C and Ctrl-D returned null, SIGTERM and SIGHUP exited with 143 and 129, and echo and canonical input were restored after every case. Piped input returned the line, a 2000-byte line returned null, and writeError reached stderr on the terminal and through a pipe.",
-  "follow_up_reviews": [
-    {
-      "reviewed_at": "2026-12-10",
-      "reviewer": "Codex-assisted internal review",
-      "source_commit": "fa5ecb39c801dbceaea4a796effa4ffcac5a0d9d",
-      "files": [
-        "zx-package.json"
-      ],
-      "scope": "Compared the manifest with the preceding review. The description is the only changed field. All other reviewed source fingerprints matched."
-    }
-  ]
+  "scope": "The typed entry reads the argument words, environment and executable path, spawns, polls and waits for children, exits, checks, creates, removes and renames paths, reads one secret line without echo, reads bounded text files and writes to stderr. The C natives run on Linux and Android.",
+  "verification": "Local checks built a command-line program with this module under AddressSanitizer and UndefinedBehaviorSanitizer and drove readSecret through a pseudo-terminal. Typed input was never echoed, Backspace and Ctrl-U edited the line, Ctrl-C and Ctrl-D returned null, SIGTERM and SIGHUP exited with 143 and 129, and echo and canonical input were restored after every case. Piped input returned the line, a 2000-byte line returned null, and writeError reached stderr on the terminal and through a pipe. readText returned the contents of regular files and symbolic links to them within the limit, null for a missing file, and undefined for a file over the limit, a directory, a FIFO and /dev/zero, and it read /proc files that report a size of zero."
 }

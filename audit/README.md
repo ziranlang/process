@@ -1,11 +1,11 @@
 # Process source review
 
-Internal source review dated 2026-12-10 at `3bb6ebd`.
+Internal source review dated 2026-12-10 at `38520ed`.
 
 The typed entry reads the argument words, environment and executable path,
 spawns, polls and waits for children, exits, checks, creates, removes and
-renames paths, reads one secret line without echo and writes to stderr. The C
-natives run on Linux and Android.
+renames paths, reads one secret line without echo, reads bounded text files and
+writes to stderr. The C natives run on Linux and Android.
 
 Local checks built a command-line program with this module under
 AddressSanitizer and UndefinedBehaviorSanitizer and drove readSecret through a
@@ -13,7 +13,10 @@ pseudo-terminal. Typed input was never echoed, Backspace and Ctrl-U edited the
 line, Ctrl-C and Ctrl-D returned null, SIGTERM and SIGHUP exited with 143 and
 129, and echo and canonical input were restored after every case. Piped input
 returned the line, a 2000-byte line returned null, and writeError reached stderr
-on the terminal and through a pipe.
+on the terminal and through a pipe. readText returned the contents of regular
+files and symbolic links to them within the limit, null for a missing file, and
+undefined for a file over the limit, a directory, a FIFO and /dev/zero, and it
+read /proc files that report a size of zero.
 
 ## Open findings
 
@@ -48,6 +51,16 @@ The previous handlers return afterwards.
 Use readSecret in command-line programs that accept ending on these signals
 while prompting.
 
+### PROCESS-4 readText reads any path the caller names
+
+Low severity. `process.c`, `process.ts`.
+
+readText follows symbolic links and reads any regular file the process can open,
+including files under /proc.
+
+Hosts pass only paths they chose or the user named on the command line, never
+paths from a guest or a document.
+
 ## Scope limits
 
 Android builds compile these natives but have no terminal, so readSecret reads
@@ -55,8 +68,5 @@ standard input there.
 
 The review does not cover programs started through spawn.
 
-[Reviewed C natives](https://git.waozi.xyz/ziran/process/src/commit/3bb6ebd259ec7b458c234a33c241474e9b700054/process.c)
-[Reviewed typed entry](https://git.waozi.xyz/ziran/process/src/commit/3bb6ebd259ec7b458c234a33c241474e9b700054/process.ts)
-
-The manifest follow-up at `fa5ecb39c801` verified the description edit.
-All other manifest fields and reviewed source fingerprints matched.
+[Reviewed C natives](https://git.waozi.xyz/ziran/process/src/commit/38520edabda7e8948db4101f2f1d25f5761d1ad9/process.c)
+[Reviewed typed entry](https://git.waozi.xyz/ziran/process/src/commit/38520edabda7e8948db4101f2f1d25f5761d1ad9/process.ts)
