@@ -6,6 +6,8 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <math.h>
+#include <time.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -476,8 +478,54 @@ static ZxValue method_write_error(ZxRuntime *r, ZxValue fn, const ZxValue *args,
   return zx_boolean(written == length);
 }
 
+static ZxValue method_write_new_text(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t count) {
+  (void)fn;
+  if (count != 2 || args[0].type != ZX_STRING || args[1].type != ZX_STRING)
+    zx_error("writeNewText needs a path and text");
+  size_t path_size = 0, length = 0;
+  char *path = zx_to_utf8_bytes(r, args[0], &path_size);
+  char *text = zx_to_utf8_bytes(r, args[1], &length);
+  int fd = path_size && strlen(path) == path_size && length <= 16777216
+    ? open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600) : -1;
+  int ok = fd >= 0;
+  size_t written = 0;
+  while (ok && written < length) {
+    ssize_t got = write(fd, text + written, length - written);
+    if (got < 0 && errno == EINTR) continue;
+    if (got <= 0) ok = 0;
+    else written += (size_t)got;
+  }
+  if (fd >= 0) {
+    if (ok) {
+      int status;
+      do { status = fsync(fd); } while (status < 0 && errno == EINTR);
+      ok = status == 0;
+    }
+    if (close(fd) != 0) ok = 0;
+    if (!ok) unlink(path);
+  }
+  volatile char *wipe = text;
+  for (size_t i = 0; i < length; i++) wipe[i] = 0;
+  free(text); free(path);
+  return zx_boolean(ok);
+}
+
+static ZxValue method_sleep(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t count) {
+  (void)r; (void)fn;
+  if (count != 1 || args[0].type != ZX_NUMBER || !isfinite(args[0].number) ||
+      args[0].number < 0 || args[0].number > 60000)
+    zx_error("sleep needs milliseconds from 0 to 60000");
+  double milliseconds = args[0].number;
+  struct timespec delay = {(time_t)(milliseconds / 1000), (long)(fmod(milliseconds, 1000) * 1000000)};
+  int status;
+  do { status = nanosleep(&delay, &delay); } while (status < 0 && errno == EINTR);
+  return zx_boolean(status == 0);
+}
+
 void zx_process_register(ZxRuntime *r, void *host) {
   (void)host;
+  zx_register_native(r, "process.writeNewText", method_write_new_text);
+  zx_register_native(r, "process.sleep", method_sleep);
   zx_register_native(r, "process.argv", method_argv);
   zx_register_native(r, "process.exePath", method_exe_path);
   zx_register_native(r, "process.env", method_env);

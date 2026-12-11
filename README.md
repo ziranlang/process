@@ -43,3 +43,9 @@ is longer than the limit or cannot be read.
 `argv()` keeps every argument word as given, including empty words.
 `env(name)` treats an empty value like an unset one, and `envExact(name)`
 returns an empty value as the empty string.
+
+`writeNewText(path, text)` creates a new file with mode 0600, writes up to
+16 MiB of UTF-8 text and fsyncs it before closing. Existing paths, including
+symlinks, are refused without changing them. A failed new write removes its
+partial file and returns false. `sleep(milliseconds)` blocks a headless
+process for 0 through 60000 milliseconds; it resumes after interrupted waits.

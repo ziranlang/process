@@ -110,3 +110,9 @@ export function readText(path: string, maxBytes: number): string | null | undefi
 export function readInput(maxBytes: number): string | undefined {
   return readInputBinding(maxBytes);
 }
+
+/** Creates a new 0600 regular file, writes UTF-8 text (up to 16 MiB), and
+ * fsyncs before closing. Refuses existing paths; removes partial new files. */
+export const writeNewText: (path: string, text: string) => boolean = native("process.writeNewText");
+/** Blocks a headless process for 0..60000 milliseconds. */
+export const sleep: (milliseconds: number) => boolean = native("process.sleep");
