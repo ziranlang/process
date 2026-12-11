@@ -3,12 +3,21 @@
   "name": "ziran/process",
   "description": "Program arguments, environment and child processes.",
   "entries": {
+    "command": {
+      "source": "command.ts",
+      "kind": "library"
+    },
     "process": {
       "source": "process.ts",
       "kind": "library"
     }
   },
+  "dependencies": {
+    "ziran/host": "e57f8eab328a2a61b244deef35ed7f96610405d7"
+  },
   "hosts": {
+    "service": "service.json",
+    "include": ["arguments.h"],
     "native": "native.json"
   }
 }

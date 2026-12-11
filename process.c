@@ -1,7 +1,7 @@
 // Process bindings for Ziran: argv, environment, executable path and
 // child spawn/poll for Linux and Android hosts.
 
-#include "zx/runtime.h"
+#include "arguments.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -38,48 +38,7 @@ static ZxValue method_argv(ZxRuntime *r, ZxValue fn, const ZxValue *args,
   (void)fn;
   (void)args;
   (void)count;
-  ZxValue result = zx_array(r, NULL, 0);
-  int fd = open("/proc/self/cmdline", O_RDONLY | O_CLOEXEC);
-  if (fd < 0) {
-    return result;
-  }
-  size_t size = 0, capacity = 4096;
-  char *bytes = malloc(capacity);
-  while (bytes) {
-    if (size == capacity) {
-      char *grown = capacity > SIZE_MAX / 2 ? NULL : realloc(bytes, capacity * 2);
-      if (!grown) {
-        free(bytes);
-        bytes = NULL;
-        break;
-      }
-      bytes = grown;
-      capacity *= 2;
-    }
-    ssize_t got = read(fd, bytes + size, capacity - size);
-    if (got < 0 && errno == EINTR) {
-      continue;
-    }
-    if (got <= 0) {
-      break;
-    }
-    size += (size_t)got;
-  }
-  close(fd);
-  if (!bytes) {
-    return result;
-  }
-  /* /proc/self/cmdline ends every word, including empty ones, with a NUL. */
-  size_t start = 0, used = 0;
-  for (size_t at = 0; at <= size; at++) {
-    if (at == size ? at > start : bytes[at] == 0) {
-      zx_set(r, result, zx_number((double)used++),
-             zx_utf8_bytes(r, bytes + start, at - start));
-      start = at + 1;
-    }
-  }
-  free(bytes);
-  return result;
+  return process_arguments(r);
 }
 
 static ZxValue method_exe_path(ZxRuntime *r, ZxValue fn, const ZxValue *args,
@@ -478,47 +437,70 @@ static ZxValue method_write_error(ZxRuntime *r, ZxValue fn, const ZxValue *args,
   return zx_boolean(written == length);
 }
 
-static ZxValue method_write_new_text(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t count) {
+static ZxValue method_write_new_text(ZxRuntime *r, ZxValue fn, const ZxValue *args,
+                                     size_t count) {
   (void)fn;
-  if (count != 2 || args[0].type != ZX_STRING || args[1].type != ZX_STRING)
+  if (count != 2 || args[0].type != ZX_STRING || args[1].type != ZX_STRING) {
     zx_error("writeNewText needs a path and text");
+  }
   size_t path_size = 0, length = 0;
   char *path = zx_to_utf8_bytes(r, args[0], &path_size);
   char *text = zx_to_utf8_bytes(r, args[1], &length);
   int fd = path_size && strlen(path) == path_size && length <= 16777216
-    ? open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600) : -1;
+               ? open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600)
+               : -1;
   int ok = fd >= 0;
   size_t written = 0;
   while (ok && written < length) {
     ssize_t got = write(fd, text + written, length - written);
-    if (got < 0 && errno == EINTR) continue;
-    if (got <= 0) ok = 0;
-    else written += (size_t)got;
+    if (got < 0 && errno == EINTR) {
+      continue;
+    }
+    if (got <= 0) {
+      ok = 0;
+    } else {
+      written += (size_t)got;
+    }
   }
   if (fd >= 0) {
     if (ok) {
       int status;
-      do { status = fsync(fd); } while (status < 0 && errno == EINTR);
+      do {
+        status = fsync(fd);
+      } while (status < 0 && errno == EINTR);
       ok = status == 0;
     }
-    if (close(fd) != 0) ok = 0;
-    if (!ok) unlink(path);
+    if (close(fd) != 0) {
+      ok = 0;
+    }
+    if (!ok) {
+      unlink(path);
+    }
   }
   volatile char *wipe = text;
-  for (size_t i = 0; i < length; i++) wipe[i] = 0;
-  free(text); free(path);
+  for (size_t i = 0; i < length; i++) {
+    wipe[i] = 0;
+  }
+  free(text);
+  free(path);
   return zx_boolean(ok);
 }
 
-static ZxValue method_sleep(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t count) {
-  (void)r; (void)fn;
+static ZxValue method_sleep(ZxRuntime *r, ZxValue fn, const ZxValue *args,
+                            size_t count) {
+  (void)r;
+  (void)fn;
   if (count != 1 || args[0].type != ZX_NUMBER || !isfinite(args[0].number) ||
-      args[0].number < 0 || args[0].number > 60000)
+      args[0].number < 0 || args[0].number > 60000) {
     zx_error("sleep needs milliseconds from 0 to 60000");
+  }
   double milliseconds = args[0].number;
-  struct timespec delay = {(time_t)(milliseconds / 1000), (long)(fmod(milliseconds, 1000) * 1000000)};
+  struct timespec delay = {(time_t)(milliseconds / 1000),
+                           (long)(fmod(milliseconds, 1000) * 1000000)};
   int status;
-  do { status = nanosleep(&delay, &delay); } while (status < 0 && errno == EINTR);
+  do {
+    status = nanosleep(&delay, &delay);
+  } while (status < 0 && errno == EINTR);
   return zx_boolean(status == 0);
 }
 

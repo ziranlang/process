@@ -1,0 +1,6 @@
+{
+  "prepare": "zx_process_prepare",
+  "native": {"sources": ["command-host.c"]},
+  "android": {"sources": ["command-host.c"]},
+  "web": "command-web.ts"
+}

@@ -1,0 +1,99 @@
+/** The embedding page owns these variables. URL arguments are separate. */
+type CommandWindow = Window & { ziranCommandEnvironment?: Record<string, string> };
+
+type CommandFiles = {
+  FS: {
+    mkdirTree(path: string): void;
+    mount(type: unknown, options: object, path: string): void;
+    unmount(path: string): void;
+    cwd(): string;
+    chdir(path: string): void;
+    syncfs(populate: boolean, complete: (error?: unknown) => void): void;
+  };
+  IDBFS: unknown;
+};
+
+/* Each page has a working directory. Serialise load, command and commit so
+   two tabs cannot claim the same card from stale directory snapshots. */
+async function inDirectory(
+  files: CommandFiles,
+  key: string,
+  start: () => Promise<void>
+) {
+  const { FS, IDBFS } = files;
+  function sync(populate: boolean) {
+    return new Promise<void>((resolve, reject) => {
+      FS.syncfs(populate, (error) => (error ? reject(error) : resolve()));
+    });
+  }
+  await navigator.locks.request(key, async () => {
+    const previous = FS.cwd();
+    FS.mkdirTree(key);
+    FS.mount(IDBFS, {}, key);
+    try {
+      await sync(true);
+      FS.chdir(key);
+      await start();
+      await sync(false);
+    } finally {
+      FS.chdir(previous);
+      FS.unmount(key);
+    }
+  });
+}
+
+export function prepare() {
+  const url = new URL(window.location.href);
+  const words = [url.pathname, ...url.searchParams.getAll("arg")];
+  const environment = new Map(
+    Object.entries((window as CommandWindow).ziranCommandEnvironment ?? {})
+  );
+  let view: HTMLPreElement | undefined;
+  let result: { status: number; output: string } | undefined;
+  let disposed = false;
+  return {
+    async run(start: () => Promise<void>, files?: CommandFiles) {
+      if (files) {
+        await inDirectory(
+          files,
+          "/ziran-command/" + encodeURIComponent(url.pathname),
+          start
+        );
+      } else {
+        await start();
+      }
+      if (result && !disposed) {
+        view = document.createElement("pre");
+        view.dataset.ziranExit = String(result.status);
+        view.textContent = result.output;
+        document.body.appendChild(view);
+      }
+    },
+    callValue(request: unknown) {
+      if (request === null) {
+        return words.slice();
+      }
+      if (typeof request === "string") {
+        return environment.get(request) ?? null;
+      }
+      if (
+        typeof request !== "object" ||
+        !("status" in request) ||
+        !("output" in request) ||
+        typeof request.status !== "number" ||
+        !Number.isInteger(request.status) ||
+        request.status < 0 ||
+        request.status > 255 ||
+        typeof request.output !== "string"
+      ) {
+        throw Error("invalid command result");
+      }
+      result = { status: request.status, output: request.output };
+      return undefined;
+    },
+    dispose() {
+      disposed = true;
+      view?.remove();
+    }
+  };
+}

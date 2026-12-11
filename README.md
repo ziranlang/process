@@ -1,5 +1,17 @@
 # process
 
+The `command` entry provides `argv()`, `env(name)` and `finish({status, output})`
+for command-line programs on Linux, Android and the web. Call `finish` as
+the final action. On native hosts it prints the output and exits with the
+given status. In a browser, the page path is `argv()[0]` and repeated `arg`
+query parameters supply the remaining words. The embedding page can set
+`window.ziranCommandEnvironment` before startup. The command prints to the
+console and displays its output in a `pre` element with a `data-ziran-exit`
+status. Web commands with an Emscripten host run in a working directory
+backed by IndexedDB, scoped by origin and page path. Use relative paths for
+persistent files and serve the page over HTTPS or localhost for Web Locks.
+The full `process` entry requires an operating system process host.
+
 Process bindings for Ziran on Linux and Android: the argument words, one
 environment variable, the running executable path, and fork/exec/poll for
 short-lived helper children. The Workbook app uses spawn/poll to run its
