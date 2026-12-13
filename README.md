@@ -68,6 +68,15 @@ promise functions perform the operation when called and settle with its
 result. File descriptors, streams, watchers, links and `Date` fields of
 `stat` are outside this subset. A browser host rejects file requests.
 
+## Request-local data
+
+Map `node:async_hooks` to `ziran/process/async-hooks` for `AsyncLocalStorage<T>`.
+`run(store, callback, ...args)` returns the callback result and restores the
+calling scope immediately, including when the callback throws or returns a
+promise. `getStore()` returns the current store or `undefined`. Each instance
+has its own key. Tasks, promise handlers, microtasks and timers retain the
+bindings in effect when scheduled. Other Node hooks are outside this entry.
+
 ## Callback functions and data comparison
 
 The `util` entry provides `promisify(fn)` and `isDeepStrictEqual(a, b)`.

@@ -3,6 +3,10 @@
   "name": "ziran/process",
   "description": "Program arguments, environment and child processes.",
   "entries": {
+    "async-hooks": {
+      "source": "async-hooks.c",
+      "kind": "library"
+    },
     "command": {
       "source": "command.ts",
       "kind": "library"
