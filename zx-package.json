@@ -7,6 +7,10 @@
       "source": "command.ts",
       "kind": "library"
     },
+    "node": {
+      "source": "node.ts",
+      "kind": "library"
+    },
     "os": {
       "source": "os.ts",
       "kind": "library"

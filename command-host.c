@@ -5,7 +5,51 @@
 #include <string.h>
 #include <sys/utsname.h>
 
+extern char **environ;
+
+/* Every variable as given to this process, including empty values. */
+static ZxValue process_environment(ZxRuntime *r) {
+  ZxValue result = zx_object(r, NULL, NULL, 0);
+  for (char **entry = environ; entry && *entry; entry++) {
+    const char *equals = strchr(*entry, '=');
+    if (equals && equals != *entry) {
+      zx_set(r, result, zx_utf8_bytes(r, *entry, (size_t)(equals - *entry)),
+             zx_utf8(r, equals + 1));
+    }
+  }
+  return result;
+}
+
+static ZxValue process_executable(ZxRuntime *r) {
+  size_t capacity = 4096;
+  for (;;) {
+    char *path = malloc(capacity);
+    if (!path) {
+      return zx_null();
+    }
+    ssize_t length = readlink("/proc/self/exe", path, capacity);
+    if (length < 0 || (size_t)length < capacity || capacity > SIZE_MAX / 2) {
+      ZxValue result = length < 0 || (size_t)length >= capacity
+                           ? zx_null()
+                           : zx_utf8_bytes(r, path, (size_t)length);
+      free(path);
+      return result;
+    }
+    free(path);
+    capacity *= 2;
+  }
+}
+
 static ZxValue process_fact(ZxRuntime *r, const char *name) {
+  if (strcmp(name, "environment") == 0) {
+    return process_environment(r);
+  }
+  if (strcmp(name, "execPath") == 0) {
+    return process_executable(r);
+  }
+  if (strcmp(name, "pid") == 0) {
+    return zx_number((double)getpid());
+  }
   if (strcmp(name, "cwd") == 0) {
     char *path = getcwd(NULL, 0);
     ZxValue result = path ? zx_utf8(r, path) : zx_null();
@@ -61,6 +105,13 @@ static ZxValue command_call(ZxRuntime *r, void *state, ZxValue request) {
       ZxValue result = process_fact(r, name);
       free(name);
       return result;
+    }
+    /* The runner returns this status once the program's work has finished. */
+    ZxValue pending = zx_get(r, request, zx_utf8(r, "exitCode"));
+    if (pending.type == ZX_NUMBER && pending.number >= 0 && pending.number <= 255 &&
+        floor(pending.number) == pending.number) {
+      r->exit_status = (int)pending.number;
+      return zx_void();
     }
     ZxValue status = zx_get(r, request, zx_utf8(r, "status"));
     if (status.type == ZX_NUMBER && status.number >= 0 && status.number <= 255 &&

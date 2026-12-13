@@ -28,6 +28,26 @@ The browser host uses the command's mounted directory during execution, the
 page hostname and the embedding environment's `HOME`. A missing host value
 raises an error when requested. Absolute paths resolve without a working directory.
 
+## Process and console objects
+
+The `node` entry exports `process`, `console` and the `NodeJS.ErrnoException`
+type for programs that use them without importing them. Map the three names to
+`ziran/process/node` in the project's `[globals]` table.
+
+`process.argv` holds the executable, the absolute program path and the program
+arguments. `process.env` is the environment at startup, and `execPath` and
+`pid` describe the running process where the host has them. Assign an integer
+to `process.exitCode` and the command-line runner exits with it after pending
+work has finished. `process.exit(code)` ends the program at once and requires
+a command-line host. `process.stdout.write(text)` and `process.stderr.write(text)`
+write UTF-8 without a newline.
+
+`console.log`, `info` and `debug` write a line to standard output, and `warn`
+and `error` write to standard error. Arguments are separated by spaces. Strings
+print as they are, errors print their stack and other objects print as JSON
+text. Signal handlers, standard input and the remaining `process` members are
+outside this subset.
+
 ## Callback functions and data comparison
 
 The `util` entry provides `promisify(fn)` and `isDeepStrictEqual(a, b)`.

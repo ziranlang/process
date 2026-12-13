@@ -50,6 +50,7 @@ export function prepare() {
   );
   let view: HTMLPreElement | undefined;
   let result: { status: number; output: string } | undefined;
+  let exitCode: number | undefined;
   let disposed = false;
   let directory: string | undefined;
   return {
@@ -69,6 +70,9 @@ export function prepare() {
         );
       } else {
         await start();
+      }
+      if (!result && exitCode !== undefined) {
+        result = { status: exitCode, output: "" };
       }
       if (result && !disposed) {
         view = document.createElement("pre");
@@ -92,9 +96,22 @@ export function prepare() {
             return url.hostname;
           case "homedir":
             return environment.get("HOME") ?? null;
+          case "environment":
+            return Object.fromEntries(environment);
           default:
             return null;
         }
+      }
+      if (
+        typeof request === "object" &&
+        "exitCode" in request &&
+        typeof request.exitCode === "number" &&
+        Number.isInteger(request.exitCode) &&
+        request.exitCode >= 0 &&
+        request.exitCode <= 255
+      ) {
+        exitCode = request.exitCode;
+        return undefined;
       }
       if (
         typeof request !== "object" ||
