@@ -6,5 +6,8 @@
   },
   "android": {
     "sources": ["process.c"]
+  },
+  "web": {
+    "sources": ["process.c"]
   }
 }

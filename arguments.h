@@ -7,6 +7,22 @@
 #include <stdlib.h>
 #include <unistd.h>
 
+/* Splits NUL-ended words, the layout of /proc/self/cmdline. Every word,
+   including an empty one, ends with a NUL. */
+static ZxValue process_words(ZxRuntime *r, const char *bytes, size_t size) {
+  ZxValue result = zx_array(r, NULL, 0);
+  size_t start = 0, used = 0;
+  for (size_t at = 0; at <= size; at++) {
+    if (at == size ? at > start : bytes[at] == 0) {
+      zx_set(r, result, zx_number((double)used++),
+             zx_utf8_bytes(r, bytes + start, at - start));
+      start = at + 1;
+    }
+  }
+  return result;
+}
+
+#ifndef __EMSCRIPTEN__
 static ZxValue process_arguments(ZxRuntime *r) {
   ZxValue result = zx_array(r, NULL, 0);
   int fd = open("/proc/self/cmdline", O_RDONLY | O_CLOEXEC);
@@ -39,17 +55,10 @@ static ZxValue process_arguments(ZxRuntime *r) {
   if (!bytes) {
     return result;
   }
-  /* /proc/self/cmdline ends every word, including empty ones, with a NUL. */
-  size_t start = 0, used = 0;
-  for (size_t at = 0; at <= size; at++) {
-    if (at == size ? at > start : bytes[at] == 0) {
-      zx_set(r, result, zx_number((double)used++),
-             zx_utf8_bytes(r, bytes + start, at - start));
-      start = at + 1;
-    }
-  }
+  result = process_words(r, bytes, size);
   free(bytes);
   return result;
 }
+#endif
 
 #endif

@@ -1,5 +1,6 @@
 // Process bindings for Ziran: argv, environment, executable path and
-// child spawn/poll for Linux and Android hosts.
+// child spawn/poll for Linux and Android hosts. A browser supplies the
+// arguments and files of its page and has no child processes.
 
 #include "arguments.h"
 
@@ -16,6 +17,30 @@
 #include <sys/wait.h>
 #include <termios.h>
 #include <unistd.h>
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+
+extern const char zx_app_root[];
+
+EM_JS_DEPS(process_web_dependencies, "$lengthBytesUTF8,$stringToUTF8");
+
+/* Writes the page path and each `arg` query parameter as NUL-ended words
+   when they fit in capacity bytes. Returns their byte count. */
+EM_JS(size_t, page_arguments, (char *bytes, size_t capacity), {
+  const page = globalThis.location;
+  const words = [page.pathname].concat(new URLSearchParams(page.search).getAll("arg"));
+  let text = "";
+  for (const word of words) {
+    text += word.replaceAll("\0", "") + "\0";
+  }
+  const size = lengthBytesUTF8(text);
+  if (size < capacity) {
+    stringToUTF8(text, bytes, capacity);
+  }
+  return size;
+});
+#endif
 
 #define SECRET_LIMIT 1024
 
@@ -38,7 +63,19 @@ static ZxValue method_argv(ZxRuntime *r, ZxValue fn, const ZxValue *args,
   (void)fn;
   (void)args;
   (void)count;
+#ifdef __EMSCRIPTEN__
+  size_t size = page_arguments(NULL, 0);
+  char *bytes = malloc(size + 1);
+  if (!bytes) {
+    zx_error("argv: out of memory");
+  }
+  page_arguments(bytes, size + 1);
+  ZxValue words = process_words(r, bytes, size);
+  free(bytes);
+  return words;
+#else
   return process_arguments(r);
+#endif
 }
 
 static ZxValue method_exe_path(ZxRuntime *r, ZxValue fn, const ZxValue *args,
@@ -506,6 +543,13 @@ static ZxValue method_sleep(ZxRuntime *r, ZxValue fn, const ZxValue *args,
 
 void zx_process_register(ZxRuntime *r, void *host) {
   (void)host;
+#ifdef __EMSCRIPTEN__
+  /* Relative paths start in the folder of the bundled files. A build without
+     files has no such folder and keeps the root directory. */
+  if (zx_app_root[0] && chdir(zx_app_root) && errno != ENOENT) {
+    zx_error("process: cannot enter %s", zx_app_root);
+  }
+#endif
   zx_register_native(r, "process.writeNewText", method_write_new_text);
   zx_register_native(r, "process.sleep", method_sleep);
   zx_register_native(r, "process.argv", method_argv);

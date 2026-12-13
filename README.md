@@ -10,7 +10,10 @@ console and displays its output in a `pre` element with a `data-ziran-exit`
 status. Web commands with an Emscripten host run in a working directory
 backed by IndexedDB, scoped by origin and page path. Use relative paths for
 persistent files and serve the page over HTTPS or localhost for Web Locks.
-The full `process` entry requires an operating system process host.
+The full `process` entry requires an operating system process host for
+child processes and terminal input. In a browser its `argv()` is the page
+path followed by the `arg` query parameters, relative paths start in the
+folder of the bundled files, and `spawn` returns `-1`.
 
 ## POSIX paths and host information
 
