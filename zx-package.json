@@ -18,6 +18,10 @@
     "process": {
       "source": "process.ts",
       "kind": "library"
+    },
+    "util": {
+      "source": "util.c",
+      "kind": "library"
     }
   },
   "hosts": {

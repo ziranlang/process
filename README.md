@@ -25,6 +25,20 @@ The browser host uses the command's mounted directory during execution, the
 page hostname and the embedding environment's `HOME`. A missing host value
 raises an error when requested. Absolute paths resolve without a working directory.
 
+## Callback functions and data comparison
+
+The `util` entry provides `promisify(fn)` and `isDeepStrictEqual(a, b)`.
+Projects can map `node:util` to `ziran/process/util` for these two names.
+`promisify` returns a function that appends a callback and resolves with its
+second argument. A truthy first argument or an exception thrown by `fn`
+rejects the promise. A function with a `__promisify__` member returns that
+member instead. Passing anything else throws.
+
+`isDeepStrictEqual` compares numbers like `Object.is`, arrays by length and
+elements, plain objects by their own enumerable keys and dates by their time.
+Cyclic data is supported. Maps, sets, typed arrays and prototypes are outside
+this subset.
+
 ## Native processes
 
 Process bindings for Ziran on Linux and Android: the argument words, one
