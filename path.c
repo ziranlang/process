@@ -1,0 +1,128 @@
+#include "facts.h"
+
+/* POSIX paths are strings, including non-ASCII text and repeated slashes.
+   These operations never open a file or follow a symbolic link. */
+static int path_length(zx_value path) {
+  if (!zxv_is_string(path)) {
+    zxv_throw(zxv_string("Expected a path string"));
+  }
+  return (int)zxv_length(path);
+}
+
+static zx_value part(zx_value path, int start, int end) {
+  return zxv_method2(path, "slice", zxv_number(start), zxv_number(end));
+}
+
+static int tail(zx_value path) {
+  int end = path_length(path);
+  while (end > 0 && zxv_char_code(path, end - 1) == '/') {
+    end--;
+  }
+  return end;
+}
+
+static int last_component(zx_value path, int end) {
+  while (end > 0 && zxv_char_code(path, end - 1) != '/') {
+    end--;
+  }
+  return end;
+}
+
+zx_value zx_path_basename(zx_value path) {
+  int end = tail(path);
+  return part(path, last_component(path, end), end);
+}
+
+zx_value zx_path_dirname(zx_value path) {
+  int end = last_component(path, tail(path)) - 1;
+  int absolute = zxv_length(path) && zxv_char_code(path, 0) == '/';
+  if (end <= 0) {
+    return absolute ? zxv_string("/") : zxv_string(".");
+  }
+  return part(path, 0, absolute && end == 1 ? 2 : end);
+}
+
+zx_value zx_path_extname(zx_value path) {
+  int end = tail(path);
+  int start = last_component(path, end);
+  for (int i = end - 1; i > start; i--) {
+    if (zxv_char_code(path, i) == '.') {
+      if (i == start + 1 && i == end - 1 && zxv_char_code(path, start) == '.') {
+        break;
+      }
+      return part(path, i, end);
+    }
+  }
+  return zxv_string("");
+}
+
+static void append_parts(zx_value stack, zx_value path) {
+  int length = path_length(path);
+  int start = 0;
+  for (int end = 0; end <= length; end++) {
+    if (end != length && zxv_char_code(path, end) != '/') {
+      continue;
+    }
+    if (end > start) {
+      zx_value name = part(path, start, end);
+      if (zxv_equal(name, zxv_string(".."))) {
+        if (zxv_length(stack)) {
+          zxv_method0(stack, "pop");
+        }
+      } else if (!zxv_equal(name, zxv_string("."))) {
+        zxv_method1(stack, "push", name);
+      }
+    }
+    start = end + 1;
+  }
+}
+
+/* Only consult the process when no absolute argument provides the root. */
+static zx_value path_parts(zx_value paths) {
+  int count = (int)zxv_length(paths);
+  int first = count - 1;
+  for (; first >= 0; first--) {
+    zx_value path = zxv_get(paths, zxv_number(first));
+    if (path_length(path) && zxv_char_code(path, 0) == '/') {
+      break;
+    }
+  }
+  zx_value stack = zxv_array();
+  if (first < 0) {
+    append_parts(stack, process_string_fact(zxv_string("cwd")));
+    first = 0;
+  }
+  for (int i = first; i < count; i++) {
+    append_parts(stack, zxv_get(paths, zxv_number(i)));
+  }
+  return stack;
+}
+
+static zx_value resolve_arguments(zx_value context, zx_value paths) {
+  (void)context;
+  zx_value slash = zxv_string("/");
+  return zxv_concat(slash, zxv_method1(path_parts(paths), "join", slash));
+}
+
+zx_value zx_path_resolver(void) {
+  return zxv_bind(resolve_arguments, zxv_undefined());
+}
+
+zx_value zx_path_relative(zx_value from, zx_value to) {
+  zx_value left = path_parts(zxv_list(from));
+  zx_value right = path_parts(zxv_list(to));
+  int common = 0;
+  while (common < zxv_length(left) && common < zxv_length(right) &&
+         zxv_equal(zxv_get(left, zxv_number(common)),
+                   zxv_get(right, zxv_number(common)))) {
+    common++;
+  }
+  zx_value result = zxv_array();
+  for (int i = common; i < zxv_length(left); i++) {
+    zxv_method1(result, "push", zxv_string(".."));
+  }
+  for (int i = common; i < zxv_length(right); i++) {
+    zxv_method1(result, "push", zxv_get(right, zxv_number(i)));
+  }
+  return zxv_method1(result, "join", zxv_string("/"));
+}

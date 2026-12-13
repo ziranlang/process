@@ -12,6 +12,21 @@ backed by IndexedDB, scoped by origin and page path. Use relative paths for
 persistent files and serve the page over HTTPS or localhost for Web Locks.
 The full `process` entry requires an operating system process host.
 
+## POSIX paths and host information
+
+The `path` entry provides `resolve(...paths)`, `relative(from, to)`,
+`basename(path)`, `dirname(path)` and `extname(path)`. The `os` entry provides
+`homedir()` and `hostname()`. Projects can map `node:path` to `ziran/process/path`
+and `node:os` to `ziran/process/os` for these named imports. The entries implement
+this subset of the POSIX API. Path operations are lexical and never open files.
+
+Relative paths use the operating system working directory on Linux and Android.
+The browser host uses the command's mounted directory during execution, the
+page hostname and the embedding environment's `HOME`. A missing host value
+raises an error when requested. Absolute paths resolve without a working directory.
+
+## Native processes
+
 Process bindings for Ziran on Linux and Android: the argument words, one
 environment variable, the running executable path, and fork/exec/poll for
 short-lived helper children. The Workbook app uses spawn/poll to run its

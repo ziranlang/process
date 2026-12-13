@@ -7,6 +7,14 @@
       "source": "command.ts",
       "kind": "library"
     },
+    "os": {
+      "source": "os.ts",
+      "kind": "library"
+    },
+    "path": {
+      "source": "path.ts",
+      "kind": "library"
+    },
     "process": {
       "source": "process.ts",
       "kind": "library"

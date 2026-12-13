@@ -51,13 +51,21 @@ export function prepare() {
   let view: HTMLPreElement | undefined;
   let result: { status: number; output: string } | undefined;
   let disposed = false;
+  let directory: string | undefined;
   return {
     async run(start: () => Promise<void>, files?: CommandFiles) {
       if (files) {
         await inDirectory(
           files,
           "/ziran-command/" + encodeURIComponent(url.pathname),
-          start
+          async () => {
+            directory = files.FS.cwd();
+            try {
+              await start();
+            } finally {
+              directory = undefined;
+            }
+          }
         );
       } else {
         await start();
@@ -75,6 +83,18 @@ export function prepare() {
       }
       if (typeof request === "string") {
         return environment.get(request) ?? null;
+      }
+      if (typeof request === "object" && "fact" in request) {
+        switch (request.fact) {
+          case "cwd":
+            return directory ?? null;
+          case "hostname":
+            return url.hostname;
+          case "homedir":
+            return environment.get("HOME") ?? null;
+          default:
+            return null;
+        }
       }
       if (
         typeof request !== "object" ||
