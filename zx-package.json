@@ -7,6 +7,14 @@
       "source": "command.ts",
       "kind": "library"
     },
+    "fs": {
+      "source": "fs.ts",
+      "kind": "library"
+    },
+    "fs-promises": {
+      "source": "fs-promises.ts",
+      "kind": "library"
+    },
     "node": {
       "source": "node.ts",
       "kind": "library"
@@ -28,9 +36,12 @@
       "kind": "library"
     }
   },
+  "dependencies": {
+    "ziran/bytes": "9f0bf10110a4960432702d837905dc9791ff61ba"
+  },
   "hosts": {
     "service": "service.json",
-    "include": ["arguments.h"],
+    "include": ["arguments.h", "file-host.h"],
     "native": "native.json"
   }
 }

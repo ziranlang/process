@@ -1,4 +1,5 @@
 #include "arguments.h"
+#include "file-host.h"
 #include "services.h"
 #include <math.h>
 #include <pwd.h>
@@ -104,6 +105,13 @@ static ZxValue command_call(ZxRuntime *r, void *state, ZxValue request) {
       char *name = zx_to_utf8(r, fact);
       ZxValue result = process_fact(r, name);
       free(name);
+      return result;
+    }
+    ZxValue file = zx_get(r, request, zx_utf8(r, "file"));
+    if (file.type == ZX_STRING) {
+      char *operation = zx_to_utf8(r, file);
+      ZxValue result = process_file(r, request, operation);
+      free(operation);
       return result;
     }
     /* The runner returns this status once the program's work has finished. */

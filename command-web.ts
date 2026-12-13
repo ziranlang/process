@@ -102,6 +102,9 @@ export function prepare() {
             return null;
         }
       }
+      if (typeof request === "object" && "file" in request) {
+        throw Error("File access requires a command-line host");
+      }
       if (
         typeof request === "object" &&
         "exitCode" in request &&

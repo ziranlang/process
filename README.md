@@ -48,6 +48,26 @@ print as they are, errors print their stack and other objects print as JSON
 text. Signal handlers, standard input and the remaining `process` members are
 outside this subset.
 
+## Files and directories
+
+The `fs-promises` and `fs` entries provide the whole-file part of Node's file
+API on a command-line host. Map `node:fs/promises` to
+`ziran/process/fs-promises` and `node:fs` to `ziran/process/fs`.
+
+`readFile` returns a buffer, or text when given an encoding. `writeFile` and
+`appendFile` take text or bytes with optional `encoding`, `mode` and `flag`
+(`w`, `wx`, `a` or `ax`). `mkdir` accepts a mode or `{recursive, mode}` and a
+recursive call returns the first directory it created. `rm` accepts `force` and
+`recursive`. `rename`, `unlink`, `chmod`, `access`, `stat`, `lstat` and
+`readdir`, with `withFileTypes` for typed entries, complete the set. The `fs`
+entry has the same operations with a `Sync` suffix and `existsSync`.
+
+A failure is an error with Node's `code`, `errno`, `syscall`, `path` and
+message, such as `ENOENT: no such file or directory, open '/missing'`. The
+promise functions perform the operation when called and settle with its
+result. File descriptors, streams, watchers, links and `Date` fields of
+`stat` are outside this subset. A browser host rejects file requests.
+
 ## Callback functions and data comparison
 
 The `util` entry provides `promisify(fn)` and `isDeepStrictEqual(a, b)`.
