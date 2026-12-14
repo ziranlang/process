@@ -50,8 +50,8 @@ outside this subset.
 
 ## Files and directories
 
-The `fs-promises` and `fs` entries provide the whole-file part of Node's file
-API on a command-line host. Map `node:fs/promises` to
+The `fs-promises` and `fs` entries provide a subset of Node's file API
+on a command-line host. Map `node:fs/promises` to
 `ziran/process/fs-promises` and `node:fs` to `ziran/process/fs`.
 
 `readFile` returns a buffer, or text when given an encoding. `writeFile` and
@@ -59,14 +59,23 @@ API on a command-line host. Map `node:fs/promises` to
 (`w`, `wx`, `a` or `ax`). `mkdir` accepts a mode or `{recursive, mode}` and a
 recursive call returns the first directory it created. `rm` accepts `force` and
 `recursive`. `rename`, `unlink`, `chmod`, `access`, `stat`, `lstat` and
-`readdir`, with `withFileTypes` for typed entries, complete the set. The `fs`
-entry has the same operations with a `Sync` suffix and `existsSync`.
+`readdir` support file and directory operations. Set `withFileTypes` for typed
+directory entries. The `fs` entry has the same operations with a `Sync`
+suffix and `existsSync`.
+
+`open` returns a `FileHandle` with `fd`, `stat()`, `read(buffer, offset,
+length, position)` and `close()`. Close each handle explicitly. A positioned
+read leaves the current file offset unchanged. The `fs` entry exposes
+`openSync`, `writeSync`, `fsyncSync`, `closeSync` and `statfsSync`. Writes take
+text or a byte array and return the number of bytes written. `openSync` and
+`open` accept string modes such as `r`, `w`, `wx` and `a+` or numeric flags.
+`constants.O_RDWR` and `constants.O_CREAT` come from the command host.
 
 A failure is an error with Node's `code`, `errno`, `syscall`, `path` and
 message, such as `ENOENT: no such file or directory, open '/missing'`. The
 promise functions perform the operation when called and settle with its
-result. File descriptors, streams, watchers, links and `Date` fields of
-`stat` are outside this subset. A browser host rejects file requests.
+result. Streams, watchers, links and `Date` fields of `stat` are outside this
+subset. A browser host rejects file requests.
 
 ## Request-local data
 

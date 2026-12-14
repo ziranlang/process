@@ -13,7 +13,37 @@ import type {
 
 export type { Dirent, Stats };
 
+export interface StatsFs {
+  type: number;
+  bsize: number;
+  blocks: number;
+  bfree: number;
+  bavail: number;
+  files: number;
+  ffree: number;
+}
+
 interface Sync {
+  constants: { readonly O_RDWR: number; readonly O_CREAT: number };
+  openSync(path: string, flags?: string | number, mode?: number): number;
+  writeSync: {
+    (
+      fd: number,
+      text: string,
+      position?: number | null,
+      encoding?: BufferEncoding
+    ): number;
+    (
+      fd: number,
+      buffer: Uint8Array,
+      offset?: number,
+      length?: number,
+      position?: number | null
+    ): number;
+  };
+  fsyncSync(fd: number): void;
+  closeSync(fd: number): void;
+  statfsSync(path: string): StatsFs;
   readFileSync: {
     (path: string): Buffer;
     (path: string, encoding: BufferEncoding): string;
@@ -46,6 +76,12 @@ interface Sync {
 
 const sync = zx_fs_sync() as Sync;
 
+export const constants = sync.constants;
+export const openSync = sync.openSync;
+export const writeSync = sync.writeSync;
+export const fsyncSync = sync.fsyncSync;
+export const closeSync = sync.closeSync;
+export const statfsSync = sync.statfsSync;
 export const readFileSync = sync.readFileSync;
 export const writeFileSync = sync.writeFileSync;
 export const appendFileSync = sync.appendFileSync;

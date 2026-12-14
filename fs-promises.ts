@@ -11,7 +11,20 @@ import type {
   WriteOptions
 } from "./fs-types";
 
+export interface FileHandle {
+  readonly fd: number;
+  stat(): Promise<Stats>;
+  read<T extends Uint8Array>(
+    buffer: T,
+    offset?: number,
+    length?: number,
+    position?: number | null
+  ): Promise<{ bytesRead: number; buffer: T }>;
+  close(): Promise<void>;
+}
+
 interface Promises {
+  open(path: string, flags?: string | number, mode?: number): Promise<FileHandle>;
   readFile: {
     (path: string): Promise<Buffer>;
     (path: string, encoding: BufferEncoding): Promise<string>;
@@ -43,6 +56,7 @@ interface Promises {
 
 const promises = zx_fs_promises() as Promises;
 
+export const open = promises.open;
 export const readFile = promises.readFile;
 export const writeFile = promises.writeFile;
 export const appendFile = promises.appendFile;

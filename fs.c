@@ -3,7 +3,7 @@
 #include <ziran_value.h>
 
 /* The node:fs and node:fs/promises functions that command-line programs use
-   for whole files and directories. Each operation is one request to the
+   for files and directories. Each operation is one request to the
    process service. Failures become errors with Node's code, errno, syscall
    and path fields and its message. The promise functions run the same
    operations and settle with their result. */
@@ -203,9 +203,7 @@ static zx_value has_type(zx_value expected, zx_value arguments) {
   return zxv_boolean(fmod(floor(mode / 4096), 16) == type);
 }
 
-static zx_value status(zx_value arguments, const char *operation) {
-  zx_value stats = request(zxv_record("file", text(operation), "path",
-                                      path_of(argument(arguments, 0), "path")));
+static zx_value decorate_stats(zx_value stats) {
   zx_value mode = field(stats, "mode");
   zxv_set(stats, text("isFile"), zxv_bind(has_type, zxv_list(mode, zxv_number(8))));
   zxv_set(stats, text("isDirectory"),
@@ -213,6 +211,11 @@ static zx_value status(zx_value arguments, const char *operation) {
   zxv_set(stats, text("isSymbolicLink"),
           zxv_bind(has_type, zxv_list(mode, zxv_number(10))));
   return stats;
+}
+
+static zx_value status(zx_value arguments, const char *operation) {
+  return decorate_stats(request(zxv_record("file", text(operation), "path",
+                                           path_of(argument(arguments, 0), "path"))));
 }
 
 static zx_value stat_path(zx_value unused, zx_value arguments) {
@@ -300,6 +303,127 @@ static zx_value later(zx_value operation) {
   return zxv_bind(promised, operation);
 }
 
+static zx_value file_constant(zx_value key, zx_value args) {
+  (void)args;
+  return zxv_get(request(zxv_record("file", text("constants"))), key);
+}
+
+static zx_value constants(void) {
+  zx_value result = zxv_object();
+  zxv_define_property(result, text("O_RDWR"),
+                      zxv_record("get", zxv_bind(file_constant, text("O_RDWR")),
+                                 "enumerable", zxv_boolean(1)));
+  zxv_define_property(result, text("O_CREAT"),
+                      zxv_record("get", zxv_bind(file_constant, text("O_CREAT")),
+                                 "enumerable", zxv_boolean(1)));
+  return result;
+}
+
+static zx_value stat_space(zx_value unused, zx_value args) {
+  (void)unused;
+  return request(
+      zxv_record("file", text("statfs"), "path", path_of(argument(args, 0), "path")));
+}
+
+static zx_value open_file(zx_value unused, zx_value args) {
+  (void)unused;
+  zx_value flags = argument(args, 1);
+  return request(zxv_record(
+      "file", text("open"), "path", path_of(argument(args, 0), "path"), "flags",
+      missing(flags) ? text("r") : flags, "mode", argument(args, 2)));
+}
+
+static zx_value descriptor_op(zx_value call, zx_value args) {
+  return request(zxv_record("file", call, "fd", argument(args, 0)));
+}
+
+static double byte_index(zx_value value, double default_value, double limit) {
+  if (missing(value)) {
+    return default_value;
+  }
+  double index = zxv_as_number(value);
+  if (!zxv_is_number(value) ||
+      !(index >= 0 && index <= limit && floor(index) == index)) {
+    zx_value error = zxv_range_error(text("Buffer offset or length is out of range"));
+    zxv_set(error, text("code"), text("ERR_OUT_OF_RANGE"));
+    zxv_throw(error);
+  }
+  return index;
+}
+
+static zx_value write_descriptor(zx_value unused, zx_value args) {
+  (void)unused;
+  zx_value data = argument(args, 1), position = argument(args, 4);
+  double offset = 0, length;
+  if (zxv_is_string(data)) {
+    position = argument(args, 2);
+    data = zxv_call2(zxv_import("../bytes/buffer.c", "zx_buffer_from"), data,
+                     argument(args, 3));
+    length = zxv_length(data);
+  } else {
+    double size = zxv_length(data);
+    offset = byte_index(argument(args, 2), 0, size);
+    length = byte_index(argument(args, 3), size - offset, size - offset);
+  }
+  return request(zxv_record("file", text("fd:write"), "fd", argument(args, 0), "data",
+                            data, "position", position, "offset", zxv_number(offset),
+                            "length", zxv_number(length)));
+}
+
+static zx_value handle_fd(zx_value state, const char *call) {
+  zx_value fd = field(state, "fd");
+  if (zxv_as_number(fd) < 0) {
+    zx_value error = zxv_error(text("file closed"));
+    zxv_set(error, text("code"), text("EBADF"));
+    zxv_set(error, text("syscall"), text(call));
+    zxv_throw(error);
+  }
+  return fd;
+}
+
+static zx_value handle_stat(zx_value state, zx_value args) {
+  (void)args;
+  return decorate_stats(
+      request(zxv_record("file", text("fd:fstat"), "fd", handle_fd(state, "fstat"))));
+}
+
+static zx_value handle_read(zx_value state, zx_value args) {
+  zx_value fd = handle_fd(state, "read"), buffer = argument(args, 0);
+  double size = zxv_length(buffer);
+  double offset = byte_index(argument(args, 1), 0, size);
+  double length = byte_index(argument(args, 2), size - offset, size - offset);
+  zx_value bytes =
+      request(zxv_record("file", text("fd:read"), "fd", fd, "length",
+                         zxv_number(length), "position", argument(args, 3)));
+  zxv_method2(buffer, "set", bytes, zxv_number(offset));
+  return zxv_record("bytesRead", zxv_number(zxv_length(bytes)), "buffer", buffer);
+}
+
+static zx_value handle_close(zx_value state, zx_value args) {
+  (void)args;
+  zx_value fd = field(state, "fd");
+  if (zxv_as_number(fd) >= 0) {
+    zxv_set(state, text("fd"), zxv_number(-1));
+    request(zxv_record("file", text("fd:close"), "fd", fd));
+  }
+  return zxv_undefined();
+}
+
+static zx_value handle_number(zx_value state, zx_value args) {
+  (void)args;
+  return field(state, "fd");
+}
+
+static zx_value open_handle(zx_value unused, zx_value args) {
+  zx_value state = zxv_record("fd", open_file(unused, args));
+  zx_value handle = zxv_record("read", later(zxv_bind(handle_read, state)), "stat",
+                               later(zxv_bind(handle_stat, state)), "close",
+                               later(zxv_bind(handle_close, state)));
+  zxv_define_property(handle, text("fd"),
+                      zxv_record("get", zxv_bind(handle_number, state)));
+  return handle;
+}
+
 zx_value zx_fs_sync(void) {
   zx_value none = zxv_undefined();
   zx_value api = zxv_record(
@@ -307,6 +431,12 @@ zx_value zx_fs_sync(void) {
       zxv_bind(write_file, none), "appendFileSync", zxv_bind(append_file, none),
       "renameSync", zxv_bind(rename_file, none), "unlinkSync",
       zxv_bind(unlink_file, none), "rmSync", zxv_bind(remove_path, none));
+  zxv_set(api, text("constants"), constants());
+  zxv_set(api, text("openSync"), zxv_bind(open_file, none));
+  zxv_set(api, text("writeSync"), zxv_bind(write_descriptor, none));
+  zxv_set(api, text("fsyncSync"), zxv_bind(descriptor_op, text("fd:fsync")));
+  zxv_set(api, text("closeSync"), zxv_bind(descriptor_op, text("fd:close")));
+  zxv_set(api, text("statfsSync"), zxv_bind(stat_space, none));
   zxv_set(api, text("mkdirSync"), zxv_bind(make_directory, none));
   zxv_set(api, text("statSync"), zxv_bind(stat_path, none));
   zxv_set(api, text("lstatSync"), zxv_bind(lstat_path, none));
@@ -325,6 +455,7 @@ zx_value zx_fs_promises(void) {
                             later(zxv_bind(rename_file, none)), "unlink",
                             later(zxv_bind(unlink_file, none)), "rm",
                             later(zxv_bind(remove_path, none)));
+  zxv_set(api, text("open"), later(zxv_bind(open_handle, none)));
   zxv_set(api, text("mkdir"), later(zxv_bind(make_directory, none)));
   zxv_set(api, text("stat"), later(zxv_bind(stat_path, none)));
   zxv_set(api, text("lstat"), later(zxv_bind(lstat_path, none)));

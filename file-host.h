@@ -7,9 +7,11 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/vfs.h>
 #include <unistd.h>
 
 /* File operations for command-line programs. Each request names one
@@ -270,11 +272,7 @@ static double file_time(struct timespec time) {
   return (double)time.tv_sec * 1000 + (double)time.tv_nsec / 1e6;
 }
 
-static ZxValue file_status(ZxRuntime *r, const char *path, int follow) {
-  struct stat info;
-  if (follow ? stat(path, &info) : lstat(path, &info)) {
-    return file_error(r, errno, follow ? "stat" : "lstat", path, NULL);
-  }
+static ZxValue file_stats(ZxRuntime *r, struct stat info) {
   const char *names[] = {"dev",  "ino",     "mode",   "nlink",   "uid",     "gid",
                          "size", "blksize", "blocks", "atimeMs", "mtimeMs", "ctimeMs"};
   double numbers[] = {
@@ -287,6 +285,134 @@ static ZxValue file_status(ZxRuntime *r, const char *path, int follow) {
     zx_set(r, result, file_key(r, names[i]), zx_number(numbers[i]));
   }
   return file_reply(r, "value", result);
+}
+
+static ZxValue file_status(ZxRuntime *r, const char *path, int follow) {
+  struct stat info;
+  if (follow ? stat(path, &info) : lstat(path, &info)) {
+    return file_error(r, errno, follow ? "stat" : "lstat", path, NULL);
+  }
+  return file_stats(r, info);
+}
+
+static ZxValue file_space(ZxRuntime *r, const char *path) {
+  struct statfs info;
+  if (statfs(path, &info)) {
+    return file_error(r, errno, "statfs", path, NULL);
+  }
+  const char *names[] = {"type",   "bsize", "blocks", "bfree",
+                         "bavail", "files", "ffree"};
+  double values[] = {(double)info.f_type,  (double)info.f_bsize,  (double)info.f_blocks,
+                     (double)info.f_bfree, (double)info.f_bavail, (double)info.f_files,
+                     (double)info.f_ffree};
+  ZxValue result = zx_object(r, NULL, NULL, 0);
+  for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
+    zx_set(r, result, file_key(r, names[i]), zx_number(values[i]));
+  }
+  return file_reply(r, "value", result);
+}
+
+static ZxValue file_open(ZxRuntime *r, ZxValue request, const char *path) {
+  static const struct {
+    const char *name;
+    int bits;
+  } modes[] = {{"r", O_RDONLY},
+               {"r+", O_RDWR},
+               {"rs", O_RDONLY | O_SYNC},
+               {"rs+", O_RDWR | O_SYNC},
+               {"w", O_WRONLY | O_CREAT | O_TRUNC},
+               {"w+", O_RDWR | O_CREAT | O_TRUNC},
+               {"wx", O_WRONLY | O_CREAT | O_TRUNC | O_EXCL},
+               {"wx+", O_RDWR | O_CREAT | O_TRUNC | O_EXCL},
+               {"a", O_WRONLY | O_CREAT | O_APPEND},
+               {"a+", O_RDWR | O_CREAT | O_APPEND},
+               {"ax", O_WRONLY | O_CREAT | O_APPEND | O_EXCL},
+               {"ax+", O_RDWR | O_CREAT | O_APPEND | O_EXCL}};
+
+  double bits = file_number(r, request, "flags", -1);
+  char *flags = file_text(r, request, "flags");
+  if (flags) {
+    for (size_t i = 0; i < sizeof modes / sizeof *modes; i++) {
+      if (!strcmp(flags, modes[i].name)) {
+        bits = modes[i].bits;
+        break;
+      }
+    }
+    free(flags);
+  }
+  double mode = file_number(r, request, "mode", 0666);
+  if (!(bits >= 0 && bits <= INT_MAX && bits == floor(bits) && mode >= 0 &&
+        mode <= UINT_MAX && mode == floor(mode))) {
+    return file_error(r, EINVAL, "open", path, NULL);
+  }
+  int fd = open(path, (int)bits | O_CLOEXEC, (mode_t)mode);
+  return fd < 0 ? file_error(r, errno, "open", path, NULL)
+                : file_reply(r, "value", zx_number(fd));
+}
+
+/* Positioned operations leave the descriptor's current offset untouched. */
+static ZxValue file_descriptor(ZxRuntime *r, ZxValue request, const char *call) {
+  double number = file_number(r, request, "fd", -1);
+  if (!(number >= 0 && number <= INT_MAX && number == floor(number))) {
+    return file_error(r, EBADF, call, NULL, NULL);
+  }
+  int fd = (int)number;
+  if (!strcmp(call, "close") || !strcmp(call, "fsync")) {
+    int error = !strcmp(call, "close") ? close(fd) : fsync(fd);
+    return error ? file_error(r, errno, call, NULL, NULL) : file_done(r);
+  }
+  if (!strcmp(call, "fstat")) {
+    struct stat info;
+    return fstat(fd, &info) ? file_error(r, errno, call, NULL, NULL)
+                            : file_stats(r, info);
+  }
+  int reading = !strcmp(call, "read");
+  if (!reading && strcmp(call, "write")) {
+    return file_error(r, EINVAL, call, NULL, NULL);
+  }
+  double pos = file_number(r, request, "position", -1);
+  double length = file_number(r, request, "length", 0);
+  if (!(pos >= -1 && pos <= 9007199254740991.0 && pos == floor(pos) && length >= 0 &&
+        length <= UINT_MAX && length == floor(length))) {
+    return file_error(r, EINVAL, call, NULL, NULL);
+  }
+  size_t count = (size_t)length;
+  unsigned char *output = NULL;
+  const unsigned char *input = NULL;
+  if (reading) {
+    output = malloc(count ? count : 1);
+    if (!output) {
+      return file_error(r, ENOMEM, call, NULL, NULL);
+    }
+  } else {
+    int kind = 0;
+    size_t size = 0;
+    input = zx_numeric_elements(zx_get(r, request, file_key(r, "data")), &kind, &size);
+    double offset = file_number(r, request, "offset", 0);
+    if (kind != ZX_TA_U8 || count > size ||
+        !(offset >= 0 && offset <= (double)(size - count) && offset == floor(offset)) ||
+        (count && !input)) {
+      return file_error(r, EINVAL, call, NULL, NULL);
+    }
+    if (count) {
+      input += (size_t)offset;
+    }
+  }
+  ssize_t n;
+  do {
+    if (reading) {
+      n = pos < 0 ? read(fd, output, count) : pread(fd, output, count, (off_t)pos);
+    } else {
+      n = pos < 0 ? write(fd, input, count) : pwrite(fd, input, count, (off_t)pos);
+    }
+  } while (n < 0 && errno == EINTR);
+  ZxValue result =
+      n < 0 ? file_error(r, errno, call, NULL, NULL)
+            : file_reply(r, "value",
+                         reading ? zx_numeric_array(r, ZX_TA_U8, output, (size_t)n)
+                                 : zx_number((double)n));
+  free(output);
+  return result;
 }
 
 /* Entry names in directory order with each entry's type: file, directory,
@@ -321,12 +447,25 @@ static ZxValue file_list(ZxRuntime *r, const char *path) {
 }
 
 static ZxValue process_file(ZxRuntime *r, ZxValue request, const char *operation) {
+  if (!strncmp(operation, "fd:", 3)) {
+    return file_descriptor(r, request, operation + 3);
+  }
+  if (!strcmp(operation, "constants")) {
+    ZxValue result = zx_object(r, NULL, NULL, 0);
+    zx_set(r, result, file_key(r, "O_RDWR"), zx_number(O_RDWR));
+    zx_set(r, result, file_key(r, "O_CREAT"), zx_number(O_CREAT));
+    return file_reply(r, "value", result);
+  }
   char *path = file_text(r, request, "path");
   if (!path) {
     zx_error("file request needs a path");
   }
   ZxValue result;
-  if (!strcmp(operation, "read")) {
+  if (!strcmp(operation, "open")) {
+    result = file_open(r, request, path);
+  } else if (!strcmp(operation, "statfs")) {
+    result = file_space(r, path);
+  } else if (!strcmp(operation, "read")) {
     result = file_read(r, path);
   } else if (!strcmp(operation, "write")) {
     result = file_write(r, request, path);
