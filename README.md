@@ -77,6 +77,14 @@ promise functions perform the operation when called and settle with its
 result. Streams, watchers, links and `Date` fields of `stat` are outside this
 subset. A browser host rejects file requests.
 
+## Promise timers
+
+Map `node:timers/promises` to `ziran/process/timers-promises` for
+`setTimeout(delay?, value?)`. The promise fulfills after the requested delay in
+milliseconds. A missing delay, a value below 1 or above 2147483647, or `NaN`
+uses 1 ms. Fractional delays are truncated. Timers run independently and keep
+headless commands alive. This entry supports the delay and value arguments only.
+
 ## Request-local data
 
 Map `node:async_hooks` to `ziran/process/async-hooks` for `AsyncLocalStorage<T>`.

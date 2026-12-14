@@ -35,6 +35,10 @@
       "source": "process.ts",
       "kind": "library"
     },
+    "timers-promises": {
+      "source": "timers-promises.c",
+      "kind": "library"
+    },
     "util": {
       "source": "util.c",
       "kind": "library"
