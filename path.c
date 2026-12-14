@@ -56,7 +56,7 @@ zx_value zx_path_extname(zx_value path) {
   return zxv_string("");
 }
 
-static void append_parts(zx_value stack, zx_value path) {
+static void append_parts(zx_value stack, zx_value path, int absolute) {
   int length = path_length(path);
   int start = 0;
   for (int end = 0; end <= length; end++) {
@@ -66,8 +66,11 @@ static void append_parts(zx_value stack, zx_value path) {
     if (end > start) {
       zx_value name = part(path, start, end);
       if (zxv_equal(name, zxv_string(".."))) {
-        if (zxv_length(stack)) {
+        int size = (int)zxv_length(stack);
+        if (size && !zxv_equal(zxv_get(stack, zxv_number(size - 1)), name)) {
           zxv_method0(stack, "pop");
+        } else if (!absolute) {
+          zxv_method1(stack, "push", name);
         }
       } else if (!zxv_equal(name, zxv_string("."))) {
         zxv_method1(stack, "push", name);
@@ -75,6 +78,40 @@ static void append_parts(zx_value stack, zx_value path) {
     }
     start = end + 1;
   }
+}
+
+/* join roots the result only at the first nonempty argument. A later
+   leading slash is a separator, and a final slash survives normalization. */
+static zx_value join_arguments(zx_value context, zx_value paths) {
+  (void)context;
+  zx_value stack = zxv_array(), slash = zxv_string("/");
+  int seen = 0, absolute = 0, trailing = 0;
+  for (int i = 0; i < zxv_length(paths); i++) {
+    zx_value path = zxv_get(paths, zxv_number(i));
+    int length = path_length(path);
+    if (!length) {
+      continue;
+    }
+    if (!seen) {
+      absolute = zxv_char_code(path, 0) == '/';
+      seen = 1;
+    }
+    trailing = zxv_char_code(path, length - 1) == '/';
+    append_parts(stack, path, absolute);
+  }
+  if (absolute && !zxv_length(stack)) {
+    return slash;
+  }
+  zx_value result =
+      zxv_length(stack) ? zxv_method1(stack, "join", slash) : zxv_string(".");
+  if (absolute) {
+    result = zxv_concat(slash, result);
+  }
+  return trailing ? zxv_concat(result, slash) : result;
+}
+
+zx_value zx_path_joiner(void) {
+  return zxv_bind(join_arguments, zxv_undefined());
 }
 
 /* Only consult the process when no absolute argument provides the root. */
@@ -89,11 +126,11 @@ static zx_value path_parts(zx_value paths) {
   }
   zx_value stack = zxv_array();
   if (first < 0) {
-    append_parts(stack, process_string_fact(zxv_string("cwd")));
+    append_parts(stack, process_string_fact(zxv_string("cwd")), 1);
     first = 0;
   }
   for (int i = first; i < count; i++) {
-    append_parts(stack, zxv_get(paths, zxv_number(i)));
+    append_parts(stack, zxv_get(paths, zxv_number(i)), 1);
   }
   return stack;
 }

@@ -17,13 +17,14 @@ folder of the bundled files, and `spawn` returns `-1`.
 
 ## POSIX paths and host information
 
-The `path` entry provides `resolve(...paths)`, `relative(from, to)`,
+The `path` entry provides `join(...paths)`, `resolve(...paths)`, `relative(from, to)`,
 `basename(path)`, `dirname(path)` and `extname(path)`. The `os` entry provides
 `homedir()` and `hostname()`. Projects can map `node:path` to `ziran/process/path`
 and `node:os` to `ziran/process/os` for these named imports. The entries implement
 this subset of the POSIX API. Path operations are lexical and never open files.
 
-Relative paths use the operating system working directory on Linux and Android.
+`join` keeps relative paths relative and preserves a final slash. `resolve` and
+`relative` use the operating system working directory on Linux and Android.
 The browser host uses the command's mounted directory during execution, the
 page hostname and the embedding environment's `HOME`. A missing host value
 raises an error when requested. Absolute paths resolve without a working directory.
