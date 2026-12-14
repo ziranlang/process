@@ -1,6 +1,7 @@
 {
   "format": 1,
   "name": "ziran/process",
+  "license": "BSD-3-Clause",
   "description": "Program arguments, environment and child processes.",
   "entries": {
     "async-hooks": {
@@ -51,5 +52,6 @@
     "service": "service.json",
     "include": ["arguments.h", "file-host.h"],
     "native": "native.json"
-  }
+  },
+  "assets": ["LICENSE"]
 }
