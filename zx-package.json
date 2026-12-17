@@ -1,5 +1,6 @@
 {
   "format": 1,
+  "imageFormat": "ZX01",
   "name": "ziran/process",
   "license": "BSD-3-Clause",
   "description": "Program arguments, environment and child processes.",
@@ -46,7 +47,7 @@
     }
   },
   "dependencies": {
-    "ziran/bytes": "dc01e6cc8c3a9432ac8c7681643b097240e977b7"
+    "ziran/bytes": "042efe245f77772e3144b03caa6cc856249d5273"
   },
   "hosts": {
     "service": "service.json",
