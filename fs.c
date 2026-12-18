@@ -122,7 +122,7 @@ static zx_value option(zx_value options, const char *name) {
 }
 
 static zx_value buffer_of(zx_value bytes) {
-  return zxv_call1(zxv_import("../bytes/buffer.c", "zx_buffer_wrap"), bytes);
+  return zxv_call1(zxv_import("ziran/bytes/buffer.c", "zx_buffer_wrap"), bytes);
 }
 
 static zx_value read_file(zx_value unused, zx_value arguments) {
@@ -138,7 +138,7 @@ static zx_value write_with(zx_value arguments, const char *flags) {
   zx_value path = path_of(argument(arguments, 0), "path");
   zx_value data = argument(arguments, 1), options = argument(arguments, 2);
   if (zxv_is_string(data)) {
-    data = zxv_call2(zxv_import("../bytes/buffer.c", "zx_buffer_from"), data,
+    data = zxv_call2(zxv_import("ziran/bytes/buffer.c", "zx_buffer_from"), data,
                      option(options, "encoding"));
   }
   zx_value flag = option(options, "flag"), mode = option(options, "mode");
@@ -357,7 +357,7 @@ static zx_value write_descriptor(zx_value unused, zx_value args) {
   double offset = 0, length;
   if (zxv_is_string(data)) {
     position = argument(args, 2);
-    data = zxv_call2(zxv_import("../bytes/buffer.c", "zx_buffer_from"), data,
+    data = zxv_call2(zxv_import("ziran/bytes/buffer.c", "zx_buffer_from"), data,
                      argument(args, 3));
     length = zxv_length(data);
   } else {
