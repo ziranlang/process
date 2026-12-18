@@ -18,7 +18,5 @@ static zx_value storage(void) {
 }
 
 static void zx_module_init(void) {
-  zxv_types("./async-hooks.types.d.ts");
-  zxv_export("AsyncLocalStorage", zxv_callback(storage),
-             "{ new <T>(): AsyncLocalStorage<T> }");
+  zxv_export("AsyncLocalStorage", zxv_callback(storage));
 }

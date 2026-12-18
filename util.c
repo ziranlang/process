@@ -122,17 +122,6 @@ static zx_value is_deep_strict_equal(zx_value a, zx_value b) {
 
 static void zx_module_init(void) {
   zxv_export(
-      "promisify", zxv_callback(promisify),
-      "{ <T>(fn: { __promisify__: T }): T; "
-      "<R>(fn: (done: (error: any, value: R) => void) => void): () => Promise<R>; "
-      "<A, R>(fn: (a: A, done: (error: any, value: R) => void) => void): "
-      "(a: A) => Promise<R>; "
-      "<A, B, R>(fn: (a: A, b: B, done: (error: any, value: R) => void) => void): "
-      "(a: A, b: B) => Promise<R>; "
-      "<A, B, C, R>(fn: (a: A, b: B, c: C, done: (error: any, value: R) => void) "
-      "=> void): (a: A, b: B, c: C) => Promise<R>; "
-      "<A, B, C, D, R>(fn: (a: A, b: B, c: C, d: D, done: (error: any, value: R) "
-      "=> void) => void): (a: A, b: B, c: C, d: D) => Promise<R> }");
-  zxv_export("isDeepStrictEqual", zxv_callback(is_deep_strict_equal),
-             "(a: unknown, b: unknown) => boolean");
+      "promisify", zxv_callback(promisify));
+  zxv_export("isDeepStrictEqual", zxv_callback(is_deep_strict_equal));
 }
