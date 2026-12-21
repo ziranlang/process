@@ -51,7 +51,7 @@
   },
   "hosts": {
     "service": "service.json",
-    "include": ["arguments.h", "file-host.h"],
+    "include": ["arguments.h", "file-host.h", "io-internal.h"],
     "native": "native.json"
   },
   "assets": ["LICENSE"]

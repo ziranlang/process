@@ -3,6 +3,7 @@
 // off-thread ODS writer.
 
 import { native } from "ziran";
+import { setTimeout } from "./timers-promises.c";
 
 const argvBinding = native("process.argv") as () => string[];
 const exePathBinding = native("process.exePath") as () => string | null;
@@ -113,6 +114,139 @@ export function readInput(maxBytes: number): string | undefined {
 
 /** Creates a new 0600 regular file, writes UTF-8 text (up to 16 MiB), and
  * fsyncs before closing. Refuses existing paths; removes partial new files. */
-export const writeNewText: (path: string, text: string) => boolean = native("process.writeNewText");
+export const writeNewText: (path: string, text: string) => boolean =
+  native("process.writeNewText");
 /** Blocks a headless process for 0..60000 milliseconds. */
 export const sleep: (milliseconds: number) => boolean = native("process.sleep");
+
+/** Owned regular-file bytes, or null only for ENOENT. Exact EOF and stable
+ * identity/size/nanosecond metadata are checked. Max 16 MiB; nofollow by default. */
+export const readRegular: (
+  path: string,
+  maximumBytes: number,
+  followLinks?: boolean
+) => Uint8Array | null = native("process.readRegular");
+/** Bounded binary descriptor read through EOF; retains caller ownership of fd. */
+export const readDescriptor: (fd: number, maximumBytes: number) => Uint8Array = native(
+  "process.readDescriptor"
+);
+/** One partial binary read; EOF returns zero. Retains fd, retries EINTR, and
+ * writes only buffer[offset..offset+length). No read-ahead or framing. */
+export const readInto: (
+  fd: number,
+  buffer: Uint8Array,
+  offset: number,
+  length: number
+) => number = native("process.readInto");
+
+export interface FileSnapshot {
+  device: string;
+  inode: string;
+  modified: string;
+  changed: string;
+  size: number;
+  mode: number;
+  kind: "file" | "directory" | "symlink" | "other";
+}
+/** IDs and signed nanosecond timestamps are exact decimal strings. */
+export const snapshot: (path: string, followLinks?: boolean) => FileSnapshot | null =
+  native("process.snapshot");
+export const executable: (path: string) => boolean = native("process.executable");
+/** Creates missing components without following links; final mode is 0700. */
+export const privateDirectory: (path: string) => void = native(
+  "process.privateDirectory"
+);
+/** Stage at 0600, fsync file, rename in parent, then fsync parent. */
+export const atomicWrite: (
+  path: string,
+  bytes: Uint8Array,
+  maximumBytes?: number
+) => void = native("process.atomicWrite");
+export const temporaryDirectory: (parent: string, prefix: string) => string = native(
+  "process.temporaryDirectory"
+);
+export const renameNoReplace: (source: string, target: string) => void = native(
+  "process.renameNoReplace"
+);
+/** Stream a stable regular source of exactly expectedBytes into a new 0600 file. */
+export const copyExclusive: (
+  source: string,
+  target: string,
+  expectedBytes: number
+) => void = native("process.copyExclusive");
+
+export interface Lease {
+  close(): void;
+}
+
+export const tryFileLock: (path: string) => Lease | null =
+  native("process.tryFileLock");
+/** Share one mutex instance across synchronous callers. Do not await while held. */
+export const createMutex: () => { acquire(): Lease } = native("process.createMutex");
+/** Wait asynchronously; retain the OS lease until the callback settles. */
+export async function withExclusiveLock<T>(
+  path: string,
+  operation: () => Promise<T>
+): Promise<T> {
+  let lease = tryFileLock(path);
+  while (!lease) {
+    await setTimeout(5);
+    lease = tryFileLock(path);
+  }
+  const held = lease as Lease;
+  try {
+    return await operation();
+  } finally {
+    held.close();
+  }
+}
+
+export interface CaptureOptions {
+  timeoutMs: number;
+  outputLimit: number;
+  unsetEnvironment?: string[];
+  environment?: Record<string, string>;
+  cancelled?: () => boolean;
+}
+
+export interface CaptureResult {
+  code: number;
+  output: Uint8Array;
+}
+
+export interface Capture {
+  poll(): CaptureResult | null;
+  cancel(): void;
+  close(): void;
+}
+/** Owned argv/environment/stdout, no shell. Poll enforces the monotonic deadline.
+ * close/cancel kill the process group and reap its direct child; both idempotent. */
+export const startCapture: (argv: string[], options: CaptureOptions) => Capture =
+  native("process.startCapture");
+
+export async function runCapture(
+  argv: string[],
+  options: CaptureOptions
+): Promise<CaptureResult> {
+  if (options.cancelled?.()) {
+    throw new Error("Process cancelled");
+  }
+  const child = startCapture(argv, options);
+  try {
+    for (;;) {
+      if (options.cancelled?.()) {
+        throw new Error("Process cancelled");
+      }
+      const result = child.poll();
+      if (result) {
+        if (options.cancelled?.()) {
+          throw new Error("Process cancelled");
+        }
+        return result;
+      }
+      await setTimeout(5);
+    }
+  } finally {
+    child.close();
+  }
+}

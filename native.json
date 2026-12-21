@@ -1,13 +1,13 @@
 {
   "register": "zx_process_register",
   "native": {
-    "sources": ["process.c"],
+    "sources": ["process.c", "files-host.c", "capture-host.c"],
     "packages": []
   },
   "android": {
-    "sources": ["process.c"]
+    "sources": ["process.c", "files-host.c", "capture-host.c"]
   },
   "web": {
-    "sources": ["process.c"]
+    "sources": ["process.c", "files-host.c", "capture-host.c"]
   }
 }

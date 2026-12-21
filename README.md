@@ -160,3 +160,95 @@ returns an empty value as the empty string.
 symlinks, are refused without changing them. A failed new write removes its
 partial file and returns false. `sleep(milliseconds)` blocks a headless
 process for 0 through 60000 milliseconds; it resumes after interrupted waits.
+
+## Bounded binary files and leases
+
+Import these operations from `ziran/process/process`. They throw on invalid
+arguments and host failures; missing file reads and lock contention have the
+explicit results below. Existing APIs retain their behavior.
+
+| API | Contract |
+| --- | --- |
+| `readRegular(path, maximumBytes, followLinks = false)` | Owned `Uint8Array`, or `null` only for `ENOENT`. Limit 0 through 16 MiB. Opens nonblocking, rejects nonregular files, verifies exact EOF and unchanged device/inode/size/mtime/ctime around the read. The final path component cannot be a symlink unless explicitly opted in. |
+| `readDescriptor(fd, maximumBytes)` | Owned bytes through EOF, with the same limit and one extra byte to detect overflow. Retries `EINTR`; retains the descriptor even on failure. |
+| `readInto(fd, buffer, offset, length)` | One partial binary read into the caller's `Uint8Array` view and selected range, returning bytes read or zero at EOF. Length is at most 16 MiB. Retries `EINTR`, retains the descriptor, and does no framing or read-ahead. A pipe writer can remain open. |
+| `snapshot(path, followLinks = false)` | `FileSnapshot`, or `null` only for `ENOENT`. Exact decimal strings for `device`, `inode`, and signed nanosecond `modified`/`changed`; safe integer `size`; permission `mode`; `kind` is `file`, `directory`, `symlink` or `other`. Default uses `lstat`. |
+| `executable(path)` | Whether the resolved path is a regular file executable by the caller. |
+| `privateDirectory(path)` | Recursively creates missing directories at 0700, without traversing symlink components, and repairs the final owned directory to 0700. Rejects root, `.` and `..` components. Existing intermediate modes are preserved. |
+| `atomicWrite(path, bytes, maximumBytes = 16777216)` | Writes the selected byte view to an exclusive 0600 stage in the same parent, fsyncs it, renames it over the destination and fsyncs the parent. Removes an unpublished stage on failure. |
+| `temporaryDirectory(parent, prefix)` | `mkdtemp` under the caller's parent, with final mode 0700; returns its path. Prefix is a basename of 1 through 128 bytes. |
+| `renameNoReplace(source, target)` | Atomic Linux `renameat2(RENAME_NOREPLACE)`. Existing destinations and unsupported hosts/filesystems throw; there is no check-then-rename substitute. |
+| `copyExclusive(source, target, expectedBytes)` | Streams a stable regular source into a new 0600 destination, verifies exact size/EOF and unchanged metadata, then fsyncs it. Refuses a final source symlink or existing destination; removes a partial new file on failure. |
+| `tryFileLock(path)` | Exclusive nonblocking OS file lease, or `null` only on contention. Creates a regular lock file at 0600 if missing; refuses a final symlink. |
+| `withExclusiveLock(path, asyncOperation)` | Asynchronously waits for the file lease, holds it across awaits, returns the callback result, and releases it on fulfillment or rejection. |
+| `createMutex()` | A shared synchronous mutex with `acquire(): Lease`. A reentrant acquisition throws. Acquire and close on the same OS thread; never await while held. |
+
+Every `Lease` has idempotent `close()`. Share the same mutex instance among
+callers. Keep a file lock's pathname stable: replacing or unlinking its inode
+would create a different lock. File leases never unlink the lock file.
+
+Paths are nonempty UTF-8 strings of at most 4096 bytes without NUL. Operations
+that open a single path prevent following the final component, not arbitrary
+ancestor substitutions. Use caller-owned, stable parent directories. A failure
+of the final parent fsync in `atomicWrite` is reported after publication, so
+the destination can already contain the new bytes. Copy fsync covers the file,
+not publication durability of its parent. Snapshot checks detect observed
+changes; they do not lock the source against writers.
+
+## Bounded child capture
+
+`runCapture(argv, options): Promise<CaptureResult>` takes an owned snapshot of
+argument words and the inherited environment. It applies `unsetEnvironment`
+and the string-valued `environment` record before execution. `PATH` lookup
+uses that resulting environment. There is no shell interpretation, including
+for executable text without an interpreter. Standard input and standard error
+are `/dev/null`; standard output is binary.
+
+`CaptureOptions` requires integer `timeoutMs` (1 through 2147483647) and
+`outputLimit` (1 through 16 MiB). Optional `cancelled(): boolean` is checked
+by `runCapture` before startup, between polls and before returning. Its errors
+also trigger cleanup. `CaptureResult` is `{code: number, output: Uint8Array}`;
+nonzero exits are results, not policy errors. Signal exits use 128 plus the
+signal number. The output remains owned after the capture closes.
+
+`startCapture(argv, options): Capture` exposes `poll(): CaptureResult | null`,
+`cancel()` and `close()` for explicit scheduling. Poll drains bounded chunks
+and checks the monotonic deadline and byte cap; callers must keep polling or
+close the capture. `runCapture` polls asynchronously every 5 ms. Timeout,
+overflow, cancellation, explicit close and normal completion kill the child's
+process group and reap its direct child. Close and cancel are idempotent.
+A direct child that changes its process group is still killed on cancellation;
+descendants that deliberately leave the original group are outside this API's
+group cleanup contract. This API does not change the host's child-reaper policy.
+
+There are at most 256 argv words, 4096 environment words, and 1 MiB each of
+argv/environment text, including terminators. NUL is rejected. Executable
+candidates from PATH are also bounded to 4096 entries and 1 MiB total.
+
+## Implementation and focused checks
+
+The existing text reads and Node-compatible whole-file operations do not
+provide bounded binary reads with stable metadata, durable private replacement,
+leases across awaits, or bounded process-group capture. The new host files
+reuse ZX's owned numeric arrays, POSIX file/descriptor operations, `flock`,
+pthread mutexes, fork/execve and Linux no-replace rename. TypeScript supplies
+only async orchestration. No new third-party dependency or application policy
+is included. The host additions compile against Android API 21. Browser hosts
+explicitly reject OS child capture and OS leases/mutexes; no-replace rename
+requires the Linux syscall. Linux permission repair uses the selected inode
+through `/proc/self/fd` and reports failure if that host facility is unavailable.
+
+Run `python3 tests/run.py` in this repository with an already built SDK compiler
+and runtime archive. It compiles only this module's test host, then compiles
+and executes `tests/typed.ts` in a fresh ZX runtime. Tests use real files,
+pipes, child processes, thread/process contention and deterministic real-file
+mutation during reads. They verify cleanup, descriptor ownership, binary view
+ranges, exact nanoseconds, symlink opt-in, private publication, async lock
+settlement, argv/environment ownership and capture failures.
+
+`CFLAGS='-fsanitize=undefined -fno-omit-frame-pointer' python3 tests/run.py`
+passes both phases. AddressSanitizer plus UndefinedBehaviorSanitizer passes
+the native phase with `--native-only`; full async ZX execution reports an ASan
+stack-switching failure in the existing SDK context runtime, whose archive is
+not rebuilt by these tests. Android execution and browser execution are not
+covered by this Linux test harness.

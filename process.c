@@ -3,6 +3,7 @@
 // arguments and files of its page and has no child processes.
 
 #include "arguments.h"
+#include "io-internal.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -543,6 +544,8 @@ static ZxValue method_sleep(ZxRuntime *r, ZxValue fn, const ZxValue *args,
 
 void zx_process_register(ZxRuntime *r, void *host) {
   (void)host;
+  zx_process_files_register(r);
+  zx_process_capture_register(r);
 #ifdef __EMSCRIPTEN__
   /* Relative paths start in the folder of the bundled files. A build without
      files has no such folder and keeps the root directory. */

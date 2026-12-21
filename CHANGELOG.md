@@ -1,0 +1,13 @@
+# Changelog
+
+## Unreleased
+
+- Add owned bounded regular-file and descriptor binary reads, partial reads
+  into caller byte views, exact file metadata and explicit symlink opt-in.
+- Add private recursive directories, durable atomic byte replacement,
+  temporary directories, exclusive stable copies and no-replace rename.
+- Add OS file leases across async callbacks and a real shared synchronous mutex.
+- Add owned argv/environment binary capture with deadlines, cancellation,
+  output limits, process-group cleanup and direct-child reaping.
+- Verify real host operations and freshly compiled TypeScript, including
+  contention, mutation, lifetime, error and cleanup paths.
