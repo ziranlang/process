@@ -1,0 +1,7 @@
+local reader = require("./reader_binding.c")
+local file = reader.openRegularFile('README.md')
+local bytes = file.read(2, 2)
+assert(#bytes == 2 and bytes[0] == 112 and bytes[1] == 114)
+file.close()
+file.close()
+print('PASS: Lua owned regular-file reader')

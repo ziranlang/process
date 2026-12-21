@@ -148,6 +148,15 @@ export interface FileSnapshot {
   mode: number;
   kind: "file" | "directory" | "symlink" | "other";
 }
+/** Owned descriptor, with bounded positioned reads and exact change detection. */
+export interface RegularFile {
+  snapshot(): FileSnapshot;
+  read(offset: number, maximumBytes: number): Uint8Array;
+  close(): void;
+}
+/** No-follow by default. Reads are at most 64 KiB and fail/close on mutation. */
+export const openRegularFile: (path: string, followLinks?: boolean) => RegularFile =
+  native("process.openRegularFile");
 /** IDs and signed nanosecond timestamps are exact decimal strings. */
 export const snapshot: (path: string, followLinks?: boolean) => FileSnapshot | null =
   native("process.snapshot");

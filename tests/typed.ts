@@ -1,5 +1,6 @@
 import {
   readRegular,
+  openRegularFile,
   readDescriptor,
   readInto,
   snapshot,
@@ -68,6 +69,29 @@ export async function exercise(
   check(owned.length === 3 && owned[0] === 0 && owned[1] === 255, "owned bytes/offset");
   owned.fill(42);
   check(readRegular(path, 3)![0] === 0, "read lifetime");
+  const reader = openRegularFile(path);
+  check(reader.snapshot().inode === snapshot(path)!.inode, "reader exact identity");
+  const part = reader.read(1, 2);
+  check(
+    part.length === 2 && part[0] === 255 && part[1] === 0,
+    "positioned reader bytes"
+  );
+  part.fill(0);
+  check(
+    reader.read(1, 1)[0] === 255 && reader.read(3, 2).length === 0,
+    "reader ownership/EOF"
+  );
+  reader.close();
+  reader.close();
+  await rejects(async () => {
+    reader.read(0, 1);
+  });
+  const changed = openRegularFile(path);
+  atomicWrite(path, new Uint8Array([0, 255, 0]));
+  await rejects(async () => {
+    changed.read(0, 1);
+  });
+  changed.close();
   check(readRegular(directory + "/missing", 2) === null, "missing");
   await rejects(async () => {
     readRegular(path, 2);

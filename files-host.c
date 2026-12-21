@@ -207,19 +207,7 @@ static ZxValue timestamp(ZxRuntime *r, struct timespec time) {
   return zx_utf8(r, text);
 }
 
-static ZxValue snapshot(ZxRuntime *r, ZxValue self, const ZxValue *args, size_t count) {
-  (void)self;
-  int follow = io_follow(r, args, count, 1, "snapshot");
-  char *path = io_string(r, args, count, 0, "snapshot");
-  struct stat info;
-  int status = follow ? stat(path, &info) : lstat(path, &info), error = errno;
-  free(path);
-  if (status) {
-    if (error == ENOENT) {
-      return zx_null();
-    }
-    io_errno(r, "snapshot", error);
-  }
+static ZxValue file_snapshot(ZxRuntime *r, struct stat info) {
   if (info.st_size < 0 || (uint64_t)info.st_size > UINT64_C(9007199254740991)) {
     io_fail(r, "snapshot", "file size is not a safe integer");
   }
@@ -238,6 +226,143 @@ static ZxValue snapshot(ZxRuntime *r, ZxValue self, const ZxValue *args, size_t 
                       zx_number(info.st_mode & 07777),
                       zx_utf8(r, kind)};
   return zx_object(r, keys, values, 7);
+}
+
+static ZxValue snapshot(ZxRuntime *r, ZxValue self, const ZxValue *args, size_t count) {
+  (void)self;
+  int follow = io_follow(r, args, count, 1, "snapshot");
+  char *path = io_string(r, args, count, 0, "snapshot");
+  struct stat info;
+  int status = follow ? stat(path, &info) : lstat(path, &info), error = errno;
+  free(path);
+  if (status) {
+    if (error == ENOENT) {
+      return zx_null();
+    }
+    io_errno(r, "snapshot", error);
+  }
+  return file_snapshot(r, info);
+}
+
+typedef struct {
+  int fd;
+  struct stat original;
+} RegularFile;
+
+static void regular_release(RegularFile *file) {
+  if (file->fd >= 0) {
+    close(file->fd);
+    file->fd = -1;
+  }
+}
+
+static void regular_finalize(void *data) {
+  RegularFile *file = data;
+  regular_release(file);
+  free(file);
+}
+
+static const ZxClass regular_class = {"RegularFile", regular_finalize, NULL};
+
+static RegularFile *regular_checked(ZxRuntime *r, const ZxValue *args, size_t count) {
+  RegularFile *file = zx_check_userdata(args, count, 0, &regular_class, "regularFile");
+  if (file->fd < 0) {
+    io_fail(r, "regularFile", "file is closed");
+  }
+  struct stat current;
+  if (fstat(file->fd, &current) || !same_file(&current, &file->original)) {
+    regular_release(file);
+    io_fail(r, "regularFile", "file changed");
+  }
+  return file;
+}
+
+static ZxValue regular_close(ZxRuntime *r, ZxValue self, const ZxValue *args,
+                             size_t count) {
+  (void)r;
+  (void)self;
+  regular_release(
+      zx_check_userdata(args, count, 0, &regular_class, "regularFile.close"));
+  return zx_void();
+}
+
+static ZxValue regular_snapshot(ZxRuntime *r, ZxValue self, const ZxValue *args,
+                                size_t count) {
+  (void)self;
+  return file_snapshot(r, regular_checked(r, args, count)->original);
+}
+
+static ZxValue regular_read(ZxRuntime *r, ZxValue self, const ZxValue *args,
+                            size_t count) {
+  (void)self;
+  size_t offset = io_limit(r, args, count, 1, "regularFile.read", 9007199254740991.0);
+  size_t maximum = io_limit(r, args, count, 2, "regularFile.read", 65536);
+  RegularFile *file = regular_checked(r, args, count);
+  uint64_t size = (uint64_t)file->original.st_size;
+  size_t length = offset >= size            ? 0
+                  : size - offset < maximum ? size - offset
+                                            : maximum;
+  unsigned char bytes[65536];
+  size_t used = 0;
+  int error = 0;
+  while (used < length) {
+    ssize_t got = pread(file->fd, bytes + used, length - used, (off_t)(offset + used));
+    if (got < 0 && errno == EINTR) {
+      continue;
+    }
+    if (got <= 0) {
+      error = got < 0 ? errno : EIO;
+      break;
+    }
+    used += (size_t)got;
+  }
+  struct stat after;
+  if (!error && (fstat(file->fd, &after) || !same_file(&file->original, &after))) {
+    error = EIO;
+  }
+  ZxValue result = error ? zx_void() : zx_numeric_array(r, ZX_TA_U8, bytes, used);
+  wipe_bytes(bytes, sizeof bytes);
+  if (error) {
+    regular_release(file);
+    io_errno(r, "regularFile.read", error);
+  }
+  return result;
+}
+
+static ZxValue open_regular_file(ZxRuntime *r, ZxValue self, const ZxValue *args,
+                                 size_t count) {
+  (void)self;
+  int follow = io_follow(r, args, count, 1, "openRegularFile");
+  char *path = io_string(r, args, count, 0, "openRegularFile");
+  int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY |
+                          (follow ? 0 : O_NOFOLLOW));
+  int error = fd < 0 ? errno : 0;
+  free(path);
+  struct stat info;
+  if (!error && fstat(fd, &info)) {
+    error = errno;
+  }
+  if (!error && (!S_ISREG(info.st_mode) || info.st_size < 0 ||
+                 (uint64_t)info.st_size > UINT64_C(9007199254740991))) {
+    error = EINVAL;
+  }
+  RegularFile *file = error ? NULL : malloc(sizeof *file);
+  if (!error && !file) {
+    error = ENOMEM;
+  }
+  if (error) {
+    if (fd >= 0) {
+      close(fd);
+    }
+    io_errno(r, "openRegularFile", error);
+  }
+  file->fd = fd;
+  file->original = info;
+  ZxValue methods = zx_object(r, NULL, NULL, 0);
+  io_bind(r, methods, "snapshot", regular_snapshot);
+  io_bind(r, methods, "read", regular_read);
+  io_bind(r, methods, "close", regular_close);
+  return zx_userdata(r, &regular_class, file, methods);
 }
 
 static ZxValue executable(ZxRuntime *r, ZxValue self, const ZxValue *args,
@@ -733,6 +858,7 @@ static ZxValue create_mutex(ZxRuntime *r, ZxValue self, const ZxValue *args,
 #endif
 void zx_process_files_register(ZxRuntime *r) {
   zx_register_native(r, "process.readRegular", read_regular);
+  zx_register_native(r, "process.openRegularFile", open_regular_file);
   zx_register_native(r, "process.readDescriptor", read_descriptor);
   zx_register_native(r, "process.readInto", read_into);
   zx_register_native(r, "process.snapshot", snapshot);

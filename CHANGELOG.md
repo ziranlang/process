@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add owned regular-file readers with 64 KiB positioned reads, exact descriptor
+  snapshots and change detection before/after each read, without whole-file buffers.
+
 - Add owned bounded regular-file and descriptor binary reads, partial reads
   into caller byte views, exact file metadata and explicit symlink opt-in.
 - Add private recursive directories, durable atomic byte replacement,

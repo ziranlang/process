@@ -252,3 +252,23 @@ the native phase with `--native-only`; full async ZX execution reports an ASan
 stack-switching failure in the existing SDK context runtime, whose archive is
 not rebuilt by these tests. Android execution and browser execution are not
 covered by this Linux test harness.
+
+`openRegularFile(path, followLinks = false)` owns a descriptor for a regular file.
+Its `snapshot()` returns the same exact identity and timestamps as `snapshot`;
+`read(offset, maximumBytes)` returns independent bytes (at most 64 KiB), supports
+positioned reads beyond 4 GiB on 64-bit hosts and returns an empty view at EOF.
+It checks device, inode, size, mtime and ctime before and after every read. A
+change or read failure closes the descriptor and throws. Call idempotent `close`
+in `finally`; collection also closes unreachable readers. Symlinks require
+explicit opt-in; directories and special files are rejected without blocking.
+This allows bounded streaming digests and upload staging without opening or
+buffering entire source files. Cancellation remains the caller's policy between
+reads, and no source is modified.
+
+`python3 tests/reader_check.py` exercises the reader from C99, JavaScript,
+TypeScript, Python and Java source, saved ZX and same-image native programs.
+The Lua case remains in this matrix and reports unavailable until Lua is restored
+through `ziran/lua`; it is not counted as passing. The frontend runner rejects
+verification when the compiler or runner changes during the checks.
+Use `--frontend typescript`, `c99`, `javascript`, `python` or `java` to run one
+segment, with its own source, saved-image and native checks and hash guard.

@@ -20,8 +20,7 @@ static void interrupted(int number) {
 
 static int change_kind;
 
-static ssize_t changing_read(int fd, void *bytes, size_t length) {
-  ssize_t result = read(fd, bytes, length);
+static void change_after_read(void) {
   if (change_kind) {
     int change = change_kind;
     change_kind = 0;
@@ -33,12 +32,25 @@ static ssize_t changing_read(int fd, void *bytes, size_t length) {
       close(out);
     }
   }
+}
+
+static ssize_t changing_read(int fd, void *bytes, size_t length) {
+  ssize_t result = read(fd, bytes, length);
+  change_after_read();
+  return result;
+}
+
+static ssize_t changing_pread(int fd, void *bytes, size_t length, off_t offset) {
+  ssize_t result = pread(fd, bytes, length, offset);
+  change_after_read();
   return result;
 }
 
 #define read changing_read
+#define pread changing_pread
 #include "../files-host.c"
 #undef read
+#undef pread
 #include "../capture-host.c"
 void zx_process_register(ZxRuntime *, void *);
 
@@ -58,6 +70,19 @@ static ZxValue invoke(ZxRuntime *r, const char *name, ZxValue *args, size_t coun
 static ZxValue method(ZxRuntime *r, ZxValue object, const char *name, int success) {
   ZxValue result;
   int ok = zx_protected_call(r, zx_get(r, object, zx_utf8(r, name)), NULL, 0, &result);
+  assert(ok == success);
+  return result;
+}
+
+static ZxValue file_read(ZxRuntime *r, ZxValue file, double offset, double limit,
+                         int success) {
+  ZxValue args[] = {zx_number(offset), zx_number(limit)}, result;
+  int ok = zx_protected_call(r, zx_get(r, file, zx_utf8(r, "read")), args, 2, &result);
+  if (ok != success) {
+    char *error = zx_to_utf8(r, result);
+    fprintf(stderr, "regularFile.read: %s\n", error);
+    free(error);
+  }
   assert(ok == success);
   return result;
 }
@@ -264,8 +289,48 @@ int main(int argc, char **argv) {
   char *exact_ns = zx_to_utf8(r, zx_get(r, stamp_result, zx_utf8(r, "modified")));
   assert(!strcmp(exact_ns, "1700000000123456789"));
   free(exact_ns);
+  ZxValue regular = invoke(r, "process.openRegularFile", stamp_arg, 1, 1);
+  int regular_kind;
+  size_t regular_length;
+  ZxValue part = file_read(r, regular, 1, 2, 1);
+  const unsigned char *part_bytes =
+      zx_numeric_elements(part, &regular_kind, &regular_length);
+  assert(part_bytes && regular_kind == ZX_TA_U8 && regular_length == 2 &&
+         !memcmp(part_bytes, "bc", 2));
+  assert(file_read(r, regular, 3, 1, 1).type == ZX_USERDATA);
+  file_read(r, regular, -1, 1, 0);
+  file_read(r, regular, 0, 65537, 0);
+  method(r, regular, "snapshot", 1);
+  method(r, regular, "close", 1);
+  method(r, regular, "close", 1);
+  file_read(r, regular, 0, 1, 0);
+  method(r, regular, "snapshot", 0);
+  for (int i = 0; i < 64; i++) {
+    regular = invoke(r, "process.openRegularFile", stamp_arg, 1, 1);
+    method(r, regular, "close", 1);
+  }
+  regular = invoke(r, "process.openRegularFile", stamp_arg, 1, 1);
+  change_path = path;
+  change_kind = 2;
+  file_read(r, regular, 0, 1, 0);
+  method(r, regular, "close", 1);
+  fd = open(path, O_WRONLY | O_TRUNC);
+  assert(fd >= 0 && ftruncate(fd, INT64_C(5368709120)) == 0);
+  close(fd);
+  regular = invoke(r, "process.openRegularFile", stamp_arg, 1, 1);
+  part = file_read(r, regular, 4294967296.0, 1, 1);
+  part_bytes = zx_numeric_elements(part, &regular_kind, &regular_length);
+  assert(part_bytes && regular_length == 1 && part_bytes[0] == 0);
+  method(r, regular, "close", 1);
+  fd = open(path, O_WRONLY | O_TRUNC);
+  assert(fd >= 0 && write(fd, "abc", 3) == 3);
+  close(fd);
   assert(symlink(path, link) == 0);
   ZxValue read_args[] = {zx_utf8(r, link), zx_number(3), zx_boolean(0)};
+  invoke(r, "process.openRegularFile", read_args, 1, 0);
+  ZxValue followed_args[] = {zx_utf8(r, link), zx_boolean(1)};
+  regular = invoke(r, "process.openRegularFile", followed_args, 2, 1);
+  method(r, regular, "close", 1);
   invoke(r, "process.readRegular", read_args, 3, 0);
   read_args[2] = zx_boolean(1);
   ZxValue bytes = invoke(r, "process.readRegular", read_args, 3, 1);
@@ -301,6 +366,7 @@ int main(int argc, char **argv) {
   assert(mkfifo(path, 0600) == 0);
   read_args[0] = zx_utf8(r, path);
   invoke(r, "process.readRegular", read_args, 3, 0);
+  invoke(r, "process.openRegularFile", read_args, 1, 0);
   unlink(path);
   snprintf(path, sizeof path, "%s/lease", root);
   ZxValue lock_args[] = {zx_utf8(r, path)};
@@ -370,7 +436,16 @@ int main(int argc, char **argv) {
   method(r, child, "close", 1);
   assert(waitpid(leader, &status, WNOHANG) < 0 && errno == ECHILD);
   assert(fd_count() == original_fds);
+  snprintf(path, sizeof path, "%s/gc-reader", root);
+  fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0600);
+  assert(fd >= 0 && write(fd, "gc", 2) == 2);
+  close(fd);
+  ZxValue gc_reader_args[] = {zx_utf8(r, path)};
+  invoke(r, "process.openRegularFile", gc_reader_args, 1, 1);
+  assert(fd_count() == original_fds + 1);
+  assert(unlink(path) == 0);
   zx_dispose(r);
+  assert(fd_count() == original_fds);
   puts("PASS real files, exact EOF under mutation, link opt-in, FIFO refusal, "
        "cross-process leases, exact ns and descendant cleanup");
   if (!strcmp(argv[2], "--native-only")) {

@@ -1,0 +1,2 @@
+ziran.Reader ./reader_binding.c
+ziran.Values ../../../examples/python-libs/values.c
