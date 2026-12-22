@@ -15,12 +15,14 @@ static int is_object(zx_value value) {
 }
 
 /* A truthy first callback argument rejects. Otherwise the second resolves. */
-static zx_value settle(zx_value pending, zx_value arguments) {
+static zx_value settle(zx_value result, zx_value arguments) {
   zx_value error = zxv_get(arguments, zxv_number(0));
   if (zxv_truth(error)) {
-    zxv_call1(zxv_get(pending, text("reject")), error);
+    zxv_awaitable_settle(result, error, 1);
   } else {
-    zxv_call1(zxv_get(pending, text("resolve")), zxv_get(arguments, zxv_number(1)));
+    /* The value can be a promise or another object with "then". */
+    zxv_call2(zxv_import("ziran/javascript/promise.c", "resolve"), result,
+              zxv_get(arguments, zxv_number(1)));
   }
   return zxv_undefined();
 }
@@ -32,14 +34,14 @@ static zx_value invoke(zx_value call, zx_value arguments) {
 
 /* An exception thrown before the callback runs rejects the promise. */
 static zx_value promised(zx_value original, zx_value arguments) {
-  zx_value pending = zxv_promise_with_resolvers();
+  zx_value result = zxv_awaitable_new();
   zx_value all = zxv_method0(arguments, "slice");
-  zxv_method1(all, "push", zxv_bind(settle, pending));
+  zxv_method1(all, "push", zxv_bind(settle, result));
   zx_value outcome = zxv_protect(zxv_bind(invoke, zxv_list(original, all)));
   if (!zxv_truth(zxv_get(outcome, zxv_number(0)))) {
-    zxv_call1(zxv_get(pending, text("reject")), zxv_get(outcome, zxv_number(1)));
+    zxv_awaitable_settle(result, zxv_get(outcome, zxv_number(1)), 1);
   }
-  return zxv_get(pending, text("promise"));
+  return result;
 }
 
 /* A function can supply its own promise form as a __promisify__ member. */
@@ -121,7 +123,6 @@ static zx_value is_deep_strict_equal(zx_value a, zx_value b) {
 }
 
 static void zx_module_init(void) {
-  zxv_export(
-      "promisify", zxv_callback(promisify));
+  zxv_export("promisify", zxv_callback(promisify));
   zxv_export("isDeepStrictEqual", zxv_callback(is_deep_strict_equal));
 }

@@ -290,13 +290,11 @@ static zx_value exists(zx_value unused, zx_value arguments) {
 
 /* Run the operation now and settle a promise with its result or error. */
 static zx_value promised(zx_value operation, zx_value arguments) {
-  zx_value pending = zxv_promise_with_resolvers();
+  zx_value result = zxv_awaitable_new();
   zx_value outcome = zxv_protect(zxv_bind(invoke, zxv_list(operation, arguments)));
-  zx_value settle =
-      zxv_get(pending, zxv_truth(zxv_get(outcome, zxv_number(0))) ? text("resolve")
-                                                                  : text("reject"));
-  zxv_call1(settle, zxv_get(outcome, zxv_number(1)));
-  return zxv_get(pending, text("promise"));
+  zxv_awaitable_settle(result, zxv_get(outcome, zxv_number(1)),
+                       !zxv_truth(zxv_get(outcome, zxv_number(0))));
+  return result;
 }
 
 static zx_value later(zx_value operation) {
