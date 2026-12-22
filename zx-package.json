@@ -48,12 +48,18 @@
   },
   "dependencies": {
     "ziran/bytes": "8ec7b4c502d6a4b9e674dffd35f39e8bf215c7a7",
-    "ziran/javascript": "8ce643bb4f4578073ae171fa48c5a7b03f47e774"
+    "ziran/javascript": "d80da3fdb767dccff9d12859d822a7ff74720d81"
   },
   "hosts": {
     "service": "service.json",
-    "include": ["arguments.h", "file-host.h", "io-internal.h"],
+    "include": [
+      "arguments.h",
+      "file-host.h",
+      "io-internal.h"
+    ],
     "native": "native.json"
   },
-  "assets": ["LICENSE"]
+  "assets": [
+    "LICENSE"
+  ]
 }
