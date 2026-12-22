@@ -21,5 +21,7 @@ static zx_value timeout(zx_value context, zx_value arguments) {
 }
 
 static void zx_module_init(void) {
+  zxv_type_source("export declare const setTimeout: { (delay?: number): Promise<void>; "
+                  "<T>(delay: number, value: T): Promise<Awaited<T>>; };\n");
   zxv_export("setTimeout", zxv_bind(timeout, zxv_undefined()));
 }

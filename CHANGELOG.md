@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Restore the TypeScript types of `util`, `timers-promises` and `async-hooks`.
 - Add owned regular-file readers with 64 KiB positioned reads, exact descriptor
   snapshots and change detection before/after each read, without whole-file buffers.
 
