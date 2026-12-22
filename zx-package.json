@@ -47,8 +47,8 @@
     }
   },
   "dependencies": {
-    "ziran/bytes": "8ec7b4c502d6a4b9e674dffd35f39e8bf215c7a7",
-    "ziran/javascript": "03785b061399329770e131661bbc9f923dd23f63"
+    "ziran/bytes": "0259f8a1ff0814eb959433fa3fa3d6dc00a8b651",
+    "ziran/javascript": "c92c168491b1d6012b738879f3b0248beca653f8"
   },
   "hosts": {
     "service": "service.json",
