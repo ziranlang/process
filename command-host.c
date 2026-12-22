@@ -124,7 +124,7 @@ static ZxValue command_call(ZxRuntime *r, void *state, ZxValue request) {
     ZxValue status = zx_get(r, request, zx_utf8(r, "status"));
     if (status.type == ZX_NUMBER && status.number >= 0 && status.number <= 255 &&
         floor(status.number) == status.number) {
-      exit((int)status.number);
+      zx_exit((int)status.number);
     }
   }
   zx_error("invalid command request");

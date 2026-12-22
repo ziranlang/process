@@ -344,7 +344,7 @@ static ZxValue method_exit(ZxRuntime *r, ZxValue fn, const ZxValue *args,
   (void)r;
   (void)fn;
   int status = (int)zx_check_number(args, count, 0, "exit");
-  exit(status);
+  zx_exit(status);
 }
 
 static void restore_terminal_on_signal(int signal_number) {
