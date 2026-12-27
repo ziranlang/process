@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Schedule and cancel callbacks on the ZX event loop without a window.
 
 - Restore the TypeScript types of `util`, `timers-promises` and `async-hooks`.
 - Add owned regular-file readers with 64 KiB positioned reads, exact descriptor

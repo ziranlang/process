@@ -78,6 +78,13 @@ promise functions perform the operation when called and settle with its
 result. Streams, watchers, links and `Date` fields of `stat` are outside this
 subset. A browser host rejects file requests.
 
+## Cancellable callbacks
+
+Import `schedule` from `ziran/process/schedule`. `schedule(callback, ms)` returns a
+function that cancels the queued callback. A zero delay runs on the next turn.
+Delays range from 0 through 2147483647 milliseconds. The runner uses ZX delays
+and needs no window. Calling the cancellation function again is safe.
+
 ## Promise timers
 
 Map `node:timers/promises` to `ziran/process/timers-promises` for
