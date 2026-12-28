@@ -279,3 +279,10 @@ through `ziran/lua`; it is not counted as passing. The frontend runner rejects
 verification when the compiler or runner changes during the checks.
 Use `--frontend typescript`, `c99`, `javascript`, `python` or `java` to run one
 segment, with its own source, saved-image and native checks and hash guard.
+
+On Windows the `process` entry provides `argv`, `exePath`, `env` and `envExact`.
+It uses the Windows system APIs `CommandLineToArgvW`, `GetModuleFileNameW`
+and `GetEnvironmentVariableW` with the ZX runtime's UTF-16 strings. No
+third-party parser is bundled. The existing `platform/process.h` API manages
+children and does not supply the current program’s argument list. Child,
+terminal and filesystem bindings are outside this Windows provider.

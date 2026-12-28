@@ -4,6 +4,7 @@
     "sources": ["process.c", "files-host.c", "capture-host.c"],
     "packages": []
   },
+  "windows": {"sources": ["windows.c"], "libraries": ["shell32"]},
   "android": {
     "sources": ["process.c", "files-host.c", "capture-host.c"]
   },

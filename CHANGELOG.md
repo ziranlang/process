@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Read Windows launch arguments, program paths and environment variables as Unicode.
 - Schedule and cancel callbacks on the ZX event loop without a window.
 
 - Restore the TypeScript types of `util`, `timers-promises` and `async-hooks`.
