@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Native commands can resolve symbolic links and read or write binary files as ZX byte strings.
 - C programs can read their arguments with `ziran_command_argument` from `command-line.h`.
 - Read Windows launch arguments, program paths and environment variables as Unicode.
 - Schedule and cancel callbacks on the ZX event loop without a window.

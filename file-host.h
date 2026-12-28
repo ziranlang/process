@@ -95,10 +95,18 @@ static int file_flag(ZxRuntime *r, ZxValue request, const char *name) {
   return value.type == ZX_BOOLEAN && value.number != 0;
 }
 
-static ZxValue file_read(ZxRuntime *r, const char *path) {
-  int fd = open(path, O_RDONLY | O_CLOEXEC);
+static ZxValue file_read(ZxRuntime *r, const char *path, int byte_string, int regular) {
+  int fd = open(path, O_RDONLY | O_CLOEXEC | (regular ? O_NOFOLLOW | O_NONBLOCK : 0));
   if (fd < 0) {
     return file_error(r, errno, "open", path, NULL);
+  }
+  if (regular) {
+    struct stat info;
+    int error = fstat(fd, &info) ? errno : !S_ISREG(info.st_mode) ? EINVAL : 0;
+    if (error) {
+      close(fd);
+      return file_error(r, error, "read", path, NULL);
+    }
   }
   size_t size = 0, capacity = 65536;
   unsigned char *bytes = malloc(capacity);
@@ -130,7 +138,9 @@ static ZxValue file_read(ZxRuntime *r, const char *path) {
   /* A failed read belongs to the open file and carries no path. */
   ZxValue result =
       failure ? file_error(r, failure, "read", NULL, NULL)
-              : file_reply(r, "value", zx_numeric_array(r, ZX_TA_U8, bytes, size));
+              : file_reply(r, "value",
+                           byte_string ? zx_byte_string(r, (const char *)bytes, size)
+                                       : zx_numeric_array(r, ZX_TA_U8, bytes, size));
   free(bytes);
   return result;
 }
@@ -140,8 +150,14 @@ static ZxValue file_write(ZxRuntime *r, ZxValue request, const char *path) {
   char *flags = file_text(r, request, "flags");
   int kind = 0;
   size_t count = 0;
-  const unsigned char *bytes =
-      zx_numeric_elements(zx_get(r, request, file_key(r, "data")), &kind, &count);
+  ZxValue data = zx_get(r, request, file_key(r, "data"));
+  const unsigned char *bytes = (const unsigned char *)zx_byte_view(r, data);
+  if (bytes) {
+    count = data.heap->length;
+    kind = ZX_TA_U8;
+  } else {
+    bytes = zx_numeric_elements(data, &kind, &count);
+  }
   int append = flags && flags[0] == 'a';
   int exclusive = flags && flags[0] && flags[1] == 'x' && !flags[2];
   int valid = flags && (flags[0] == 'w' || append) && (!flags[1] || exclusive) &&
@@ -466,7 +482,13 @@ static ZxValue process_file(ZxRuntime *r, ZxValue request, const char *operation
   } else if (!strcmp(operation, "statfs")) {
     result = file_space(r, path);
   } else if (!strcmp(operation, "read")) {
-    result = file_read(r, path);
+    result = file_read(r, path, file_flag(r, request, "byteString"),
+                       file_flag(r, request, "regular"));
+  } else if (!strcmp(operation, "realpath")) {
+    char *resolved = realpath(path, NULL);
+    result = resolved ? file_reply(r, "value", zx_utf8(r, resolved))
+                      : file_error(r, errno, "realpath", path, NULL);
+    free(resolved);
   } else if (!strcmp(operation, "write")) {
     result = file_write(r, request, path);
   } else if (!strcmp(operation, "rename")) {
