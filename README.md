@@ -272,6 +272,10 @@ This allows bounded streaming digests and upload staging without opening or
 buffering entire source files. Cancellation remains the caller's policy between
 reads, and no source is modified.
 
+C programs include `ziran/process/command-line.h` and call
+`ziran_command_argument(1)` for the first argument, because ZX starts `main`
+without any.
+
 `python3 tests/reader_check.py` exercises the reader from C99, JavaScript,
 TypeScript, Python and Java source, saved ZX and same-image native programs.
 The Lua case remains in this matrix and reports unavailable until Lua is restored
