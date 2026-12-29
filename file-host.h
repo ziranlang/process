@@ -462,6 +462,8 @@ static ZxValue file_list(ZxRuntime *r, const char *path) {
   return file_reply(r, "value", zx_object(r, keys, values, 2));
 }
 
+#include "path-host.h"
+
 static ZxValue process_file(ZxRuntime *r, ZxValue request, const char *operation) {
   if (!strncmp(operation, "fd:", 3)) {
     return file_descriptor(r, request, operation + 3);
@@ -524,8 +526,7 @@ static ZxValue process_file(ZxRuntime *r, ZxValue request, const char *operation
                  ? file_error(r, errno, "access", path, NULL)
                  : file_done(r);
   } else {
-    free(path);
-    zx_error("unknown file operation %s", operation);
+    result = file_path_operation(r, request, operation, path);
   }
   free(path);
   return result;

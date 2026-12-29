@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Use file links, ownership, timestamps and truncation through the process service.
 - Query process identity, environment and working directory from portable C programs.
 - Read standard input and write byte arrays directly to standard output and error.
 - Native commands can resolve symbolic links and read or write binary files as ZX byte strings.

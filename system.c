@@ -29,6 +29,10 @@ static zx_value file_request(zx_value request) {
   if (!zxv_is_string(zxv_get(request, zxv_string("file")))) {
     zxv_throw(zxv_string("expected file operation"));
   }
+  zx_value data = zxv_get(request, zxv_string("data"));
+  if (zxv_is_array(data)) {
+    zxv_set(request, zxv_string("data"), zxv_new_bytes(data));
+  }
   return zxv_call1(zxv_value_service("process"), request);
 }
 
