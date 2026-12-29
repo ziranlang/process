@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Inspect CPU affinity and managed heap size and request collection from portable programs.
 - Open files beneath directory handles, create pipes and launch children with explicit argument and environment vectors on Linux.
 - Use file links, ownership, timestamps and truncation through the process service.
 - Query process identity, environment and working directory from portable C programs.
