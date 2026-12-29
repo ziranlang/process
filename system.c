@@ -36,7 +36,15 @@ static zx_value file_request(zx_value request) {
   return zxv_call1(zxv_value_service("process"), request);
 }
 
+static zx_value child_request(zx_value request) {
+  if (!zxv_is_string(zxv_get(request, zxv_string("child")))) {
+    zxv_throw(zxv_string("expected child operation"));
+  }
+  return zxv_call1(zxv_value_service("process"), request);
+}
+
 static void zx_module_init(void) {
+  zxv_export("childRequest", zxv_callback(child_request));
   zxv_export("identity", zxv_callback(identity));
   zxv_export("pageSize", zxv_callback(page_size));
   zxv_export("environment", zxv_callback(environment));

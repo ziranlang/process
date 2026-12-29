@@ -463,10 +463,19 @@ static ZxValue file_list(ZxRuntime *r, const char *path) {
 }
 
 #include "path-host.h"
+#include "descriptor-ops.h"
 
 static ZxValue process_file(ZxRuntime *r, ZxValue request, const char *operation) {
   if (!strncmp(operation, "fd:", 3)) {
     return file_descriptor(r, request, operation + 3);
+  }
+  if (!strcmp(operation, "pipe")) {
+    int fds[2];
+    if (process_pipe(fds)) {
+      return file_error(r, errno, "pipe", NULL, NULL);
+    }
+    ZxValue ends[] = {zx_number(fds[0]), zx_number(fds[1])};
+    return file_reply(r, "value", zx_array(r, ends, 2));
   }
   if (!strcmp(operation, "constants")) {
     ZxValue result = zx_object(r, NULL, NULL, 0);
@@ -479,7 +488,16 @@ static ZxValue process_file(ZxRuntime *r, ZxValue request, const char *operation
     zx_error("file request needs a path");
   }
   ZxValue result;
-  if (!strcmp(operation, "open")) {
+  if (!strcmp(operation, "beneath")) {
+    double fd = file_number(r, request, "fd", -1);
+    if (!(fd >= 0 && fd <= INT_MAX && fd == floor(fd))) {
+      result = file_error(r, EBADF, "open", path, NULL);
+    } else {
+      int opened = process_open_beneath((int)fd, path);
+      result = opened < 0 ? file_error(r, errno, "open", path, NULL)
+                          : file_reply(r, "value", zx_number(opened));
+    }
+  } else if (!strcmp(operation, "open")) {
     result = file_open(r, request, path);
   } else if (!strcmp(operation, "statfs")) {
     result = file_space(r, path);

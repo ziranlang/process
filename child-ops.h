@@ -1,0 +1,66 @@
+#ifndef ZIRAN_PROCESS_CHILD_OPS_H
+#define ZIRAN_PROCESS_CHILD_OPS_H
+#include <errno.h>
+#include <spawn.h>
+#include <stdlib.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+static void process_free_words(char **words) {
+  if (words) {
+    for (size_t i = 0; words[i]; i++) {
+      free(words[i]);
+    }
+    free(words);
+  }
+}
+
+/* Supply the exact argument and environment vectors. No shell or path lookup.
+ * Files omitted by the caller are closed in the child only. */
+static int process_launch(const char *path, char **argv, char **env, const char *cwd,
+                          int *pid) {
+  if (!path || !argv || !env || !cwd) {
+    return EINVAL;
+  }
+  posix_spawn_file_actions_t actions;
+  int code = posix_spawn_file_actions_init(&actions);
+  if (code) {
+    return code;
+  }
+  if (*cwd) {
+#if defined(__GLIBC__) && defined(_GNU_SOURCE)
+    code = posix_spawn_file_actions_addchdir_np(&actions, cwd);
+#else
+    code = ENOTSUP;
+#endif
+  }
+  for (int fd = 0; !code && fd < 3; fd++) {
+    code = posix_spawn_file_actions_addclose(&actions, fd);
+  }
+  pid_t child;
+  if (!code) {
+    code = posix_spawn(&child, path, &actions, NULL, argv, env);
+  }
+  posix_spawn_file_actions_destroy(&actions);
+  if (!code) {
+    *pid = child;
+  }
+  return code;
+}
+
+static int process_reap(int pid, int *exit_code) {
+  if (pid <= 0) {
+    return EINVAL;
+  }
+  int status;
+  pid_t result;
+  do {
+    result = waitpid(pid, &status, 0);
+  } while (result < 0 && errno == EINTR);
+  if (result < 0) {
+    return errno;
+  }
+  *exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+  return 0;
+}
+#endif

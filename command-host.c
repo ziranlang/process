@@ -1,5 +1,11 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE 1
+#endif
 #include "arguments.h"
 #include "file-host.h"
+#if defined(__linux__) && !defined(__ANDROID__)
+#include "child-host.h"
+#endif
 #include "services.h"
 #include <math.h>
 #include <pwd.h>
@@ -107,6 +113,15 @@ static ZxValue command_call(ZxRuntime *r, void *state, ZxValue request) {
       free(name);
       return result;
     }
+#if defined(__linux__) && !defined(__ANDROID__)
+    ZxValue child = zx_get(r, request, zx_utf8(r, "child"));
+    if (child.type == ZX_STRING) {
+      char *operation = zx_to_utf8(r, child);
+      ZxValue result = child_request(r, request, operation);
+      free(operation);
+      return result;
+    }
+#endif
     ZxValue file = zx_get(r, request, zx_utf8(r, "file"));
     if (file.type == ZX_STRING) {
       char *operation = zx_to_utf8(r, file);

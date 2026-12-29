@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Open files beneath directory handles, create pipes and launch children with explicit argument and environment vectors on Linux.
 - Use file links, ownership, timestamps and truncation through the process service.
 - Query process identity, environment and working directory from portable C programs.
 - Read standard input and write byte arrays directly to standard output and error.
