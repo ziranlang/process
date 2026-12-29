@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Query process identity, environment and working directory from portable C programs.
 - Read standard input and write byte arrays directly to standard output and error.
 - Native commands can resolve symbolic links and read or write binary files as ZX byte strings.
 - C programs can read their arguments with `ziran_command_argument` from `command-line.h`.
