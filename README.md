@@ -133,6 +133,14 @@ errors, and otherwise the exit status (128 plus the signal number when the
 child was killed). `spawn` never waits; use `poll` from the frame loop. A
 program name without a slash is looked up on `PATH`, like `execvp`.
 `wait(pid)` blocks until the child exits and returns the same statuses.
+Both operations accept only children of this runtime's `spawn` binding.
+
+The Linux process value service tracks its own `child: "start"` calls. Its
+`child: "waitpid"` request takes `pid` and `options` and returns `[errno]` on
+failure or `[0, pid, status]` with the raw Linux wait word. A zero PID means
+no event was ready. Group and any-child waits scan only tracked children.
+The existing `child: "wait"` consumes the same entries and returns exit codes.
+Capture handles retain exclusive ownership of their children.
 
 `access(path)` reports existence, `mkdir(path)` creates one directory,
 `unlink(path)` removes a file and `rename(from, to)` renames it. The

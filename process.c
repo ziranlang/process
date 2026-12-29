@@ -3,6 +3,7 @@
 // arguments and files of its page and has no child processes.
 
 #include "arguments.h"
+#include "child-wait.h"
 #include "io-internal.h"
 
 #include <errno.h>
@@ -107,6 +108,13 @@ static ZxValue method_env_value(ZxRuntime *r, ZxValue fn, const ZxValue *args,
   return environment_value(r, args, count, 1);
 }
 
+static const ZxClass children_class = {"process.children", process_children_close,
+                                       NULL};
+
+static ProcessChildren *native_children(ZxValue fn) {
+  return zx_userdata_data(fn.heap->items[0], &children_class);
+}
+
 static ZxValue method_spawn(ZxRuntime *r, ZxValue fn, const ZxValue *args,
                             size_t count) {
   (void)r;
@@ -130,7 +138,8 @@ static ZxValue method_spawn(ZxRuntime *r, ZxValue fn, const ZxValue *args,
       argv[used++] = word;
     }
   }
-  pid_t child = fork();
+  ProcessChild *entry = malloc(sizeof *entry);
+  pid_t child = entry ? fork() : -1;
   if (child == 0) {
     execvp(path, (char *const *)argv);
     _exit(127);
@@ -140,56 +149,44 @@ static ZxValue method_spawn(ZxRuntime *r, ZxValue fn, const ZxValue *args,
   }
   free(path);
   if (child < 0) {
+    free(entry);
     return zx_number(-1);
   }
+  process_track(native_children(fn), entry, child);
   return zx_number((double)child);
+}
+
+static ZxValue native_wait(ZxValue fn, double pid, int options) {
+  if (!(pid > 0 && pid <= INT_MAX && pid == floor(pid))) {
+    return zx_number(-2);
+  }
+  int status = 0;
+  pid_t done = process_wait(native_children(fn), (pid_t)pid, &status, options);
+  if (!done) {
+    return zx_number(-1);
+  }
+  if (done < 0) {
+    return zx_number(errno == ECHILD ? -2 : -3);
+  }
+  if (WIFEXITED(status)) {
+    return zx_number(WEXITSTATUS(status));
+  }
+  if (WIFSIGNALED(status)) {
+    return zx_number(128 + WTERMSIG(status));
+  }
+  return zx_number(-3);
 }
 
 static ZxValue method_poll(ZxRuntime *r, ZxValue fn, const ZxValue *args,
                            size_t count) {
   (void)r;
-  (void)fn;
-  int pid = (int)zx_check_number(args, count, 0, "poll");
-  if (pid <= 0) {
-    return zx_number(-2);
-  }
-  int status = 0;
-  pid_t done = waitpid(pid, &status, WNOHANG);
-  if (done == 0) {
-    return zx_number(-1); /* still running */
-  }
-  if (done < 0) {
-    return zx_number(errno == ECHILD ? -2 : -3);
-  }
-  if (WIFEXITED(status)) {
-    return zx_number(WEXITSTATUS(status));
-  }
-  if (WIFSIGNALED(status)) {
-    return zx_number(128 + WTERMSIG(status));
-  }
-  return zx_number(-3);
+  return native_wait(fn, zx_check_number(args, count, 0, "poll"), WNOHANG);
 }
 
 static ZxValue method_wait(ZxRuntime *r, ZxValue fn, const ZxValue *args,
                            size_t count) {
   (void)r;
-  (void)fn;
-  int pid = (int)zx_check_number(args, count, 0, "wait");
-  if (pid <= 0) {
-    return zx_number(-2);
-  }
-  int status = 0;
-  pid_t done = waitpid(pid, &status, 0);
-  if (done < 0) {
-    return zx_number(errno == ECHILD ? -2 : -3);
-  }
-  if (WIFEXITED(status)) {
-    return zx_number(WEXITSTATUS(status));
-  }
-  if (WIFSIGNALED(status)) {
-    return zx_number(128 + WTERMSIG(status));
-  }
-  return zx_number(-3);
+  return native_wait(fn, zx_check_number(args, count, 0, "wait"), 0);
 }
 
 static ZxValue method_access(ZxRuntime *r, ZxValue fn, const ZxValue *args,
@@ -559,9 +556,17 @@ void zx_process_register(ZxRuntime *r, void *host) {
   zx_register_native(r, "process.exePath", method_exe_path);
   zx_register_native(r, "process.env", method_env);
   zx_register_native(r, "process.envValue", method_env_value);
-  zx_register_native(r, "process.spawn", method_spawn);
-  zx_register_native(r, "process.poll", method_poll);
-  zx_register_native(r, "process.wait", method_wait);
+  ProcessChildren *children = calloc(1, sizeof *children);
+  if (!children) {
+    zx_error("cannot allocate process child table");
+  }
+  ZxValue table = zx_userdata(r, &children_class, children, zx_void());
+  ZxRoots roots = {r->roots, &table, 1};
+  r->roots = &roots;
+  zx_register_native_with_captures(r, "process.spawn", method_spawn, &table, 1);
+  zx_register_native_with_captures(r, "process.poll", method_poll, &table, 1);
+  zx_register_native_with_captures(r, "process.wait", method_wait, &table, 1);
+  r->roots = roots.parent;
   zx_register_native(r, "process.exit", method_exit);
   zx_register_native(r, "process.readSecret", method_read_secret);
   zx_register_native(r, "process.writeError", method_write_error);

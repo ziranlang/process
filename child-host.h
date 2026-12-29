@@ -24,7 +24,8 @@ static char **child_words(ZxRuntime *r, ZxValue words) {
   return result;
 }
 
-static ZxValue child_request(ZxRuntime *r, ZxValue request, const char *operation) {
+static ZxValue child_request(ZxRuntime *r, ProcessChildren *children, ZxValue request,
+                             const char *operation) {
   int value = 0, error = EINVAL;
   if (!strcmp(operation, "breakpoint")) {
     error = raise(SIGTRAP) ? errno : 0;
@@ -32,15 +33,28 @@ static ZxValue child_request(ZxRuntime *r, ZxValue request, const char *operatio
     char *path = file_text(r, request, "path"), *cwd = file_text(r, request, "cwd");
     char **args = child_words(r, zx_get(r, request, zx_utf8(r, "args")));
     char **env = child_words(r, zx_get(r, request, zx_utf8(r, "env")));
-    error = process_launch(path, args, env, cwd, &value);
+    error = process_launch(children, path, args, env, cwd, &value);
     process_free_words(args);
     process_free_words(env);
     free(path);
     free(cwd);
-  } else if (!strcmp(operation, "wait")) {
-    double pid = file_number(r, request, "pid", -1);
-    if (pid > 0 && pid <= INT_MAX && pid == floor(pid)) {
-      error = process_reap((int)pid, &value);
+  } else if (!strcmp(operation, "wait") || !strcmp(operation, "waitpid")) {
+    int raw = !strcmp(operation, "waitpid");
+    double pid = file_number(r, request, "pid", NAN);
+    double options = raw ? file_number(r, request, "options", NAN) : 0;
+    if (pid >= (raw ? INT_MIN : 1) && pid <= INT_MAX && pid == floor(pid) &&
+        options >= 0 && options <= INT_MAX && options == floor(options)) {
+      if (!raw) {
+        error = process_reap(children, (int)pid, &value);
+      } else {
+        int status = 0;
+        value = process_wait(children, (int)pid, &status, (int)options);
+        if (value >= 0) {
+          ZxValue reply[] = {zx_number(0), zx_number(value), zx_number(status)};
+          return zx_array(r, reply, 3);
+        }
+        error = errno;
+      }
     }
   }
   ZxValue reply[] = {zx_number(error), zx_number(value)};

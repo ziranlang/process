@@ -79,15 +79,16 @@ static char **words(napi_env env, napi_value list) {
 }
 
 static napi_value start_child(napi_env env, napi_callback_info info) {
+  void *children;
   size_t n = 4;
   napi_value v[4];
-  if (napi_get_cb_info(env, info, &n, v, NULL, NULL) != napi_ok || n != 4) {
+  if (napi_get_cb_info(env, info, &n, v, NULL, &children) != napi_ok || n != 4) {
     return reply(env, EINVAL, NULL, 0);
   }
   char *path = word(env, v[0]), *cwd = word(env, v[3]);
   char **args = words(env, v[1]), **vars = words(env, v[2]);
   int pid = 0;
-  int code = process_launch(path, args, vars, cwd, &pid);
+  int code = process_launch(children, path, args, vars, cwd, &pid);
   free(path);
   free(cwd);
   process_free_words(args);
@@ -96,23 +97,32 @@ static napi_value start_child(napi_env env, napi_callback_info info) {
 }
 
 static napi_value wait_child(napi_env env, napi_callback_info info) {
+  void *children;
   size_t n = 1;
   napi_value v;
   int32_t pid;
-  if (napi_get_cb_info(env, info, &n, &v, NULL, NULL) != napi_ok || n != 1 ||
+  if (napi_get_cb_info(env, info, &n, &v, NULL, &children) != napi_ok || n != 1 ||
       napi_get_value_int32(env, v, &pid) != napi_ok) {
     return reply(env, EINVAL, NULL, 0);
   }
   int status = 0;
-  int code = process_reap(pid, &status);
+  int code = process_reap(children, pid, &status);
   return reply(env, code, &status, 1);
 }
 
 NAPI_MODULE_INIT() {
-  napi_property_descriptor functions[] = {{.utf8name = "start", .method = start_child},
-                                          {.utf8name = "wait", .method = wait_child},
-                                          {.utf8name = "pipe", .method = pipe_pair},
-                                          {.utf8name = "beneath", .method = beneath}};
+  ProcessChildren *children = calloc(1, sizeof *children);
+  if (!children ||
+      napi_add_env_cleanup_hook(env, process_children_close, children) != napi_ok) {
+    free(children);
+    napi_throw_error(env, NULL, "cannot initialize process child table");
+    return NULL;
+  }
+  napi_property_descriptor functions[] = {
+      {.utf8name = "start", .method = start_child, .data = children},
+      {.utf8name = "wait", .method = wait_child, .data = children},
+      {.utf8name = "pipe", .method = pipe_pair},
+      {.utf8name = "beneath", .method = beneath}};
   napi_define_properties(env, exports, 4, functions);
   return exports;
 }

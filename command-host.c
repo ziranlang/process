@@ -93,7 +93,6 @@ static ZxValue process_fact(ZxRuntime *r, const char *name) {
   return zx_null();
 }
 
-/* Only invocation facts and the command result cross this boundary. */
 static ZxValue command_call(ZxRuntime *r, void *state, ZxValue request) {
   (void)state;
   if (request.type == ZX_NULL) {
@@ -113,15 +112,18 @@ static ZxValue command_call(ZxRuntime *r, void *state, ZxValue request) {
       free(name);
       return result;
     }
-#if defined(__linux__) && !defined(__ANDROID__)
     ZxValue child = zx_get(r, request, zx_utf8(r, "child"));
     if (child.type == ZX_STRING) {
       char *operation = zx_to_utf8(r, child);
-      ZxValue result = child_request(r, request, operation);
+#if defined(__linux__) && !defined(__ANDROID__)
+      ZxValue result = child_request(r, state, request, operation);
+#else
+      ZxValue error = zx_number(ENOSYS);
+      ZxValue result = zx_array(r, &error, 1);
+#endif
       free(operation);
       return result;
     }
-#endif
     ZxValue file = zx_get(r, request, zx_utf8(r, "file"));
     if (file.type == ZX_STRING) {
       char *operation = zx_to_utf8(r, file);
@@ -147,5 +149,14 @@ static ZxValue command_call(ZxRuntime *r, void *state, ZxValue request) {
 
 void zx_process_prepare(ZxRuntime *r, void *platform) {
   (void)platform;
+#if defined(__linux__) && !defined(__ANDROID__)
+  ProcessChildren *children = calloc(1, sizeof *children);
+  if (!children) {
+    zx_error("cannot allocate process child table");
+  }
+  zx_register_value_service(r, "process", command_call, children,
+                            process_children_close);
+#else
   zx_register_value_service(r, "process", command_call, NULL, NULL);
+#endif
 }

@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #endif
 #include "../io-internal.h"
+#include "../child-wait.h"
 #include <assert.h>
 #include <dirent.h>
 #include <fcntl.h>
@@ -11,6 +12,33 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+
+static void check_owned_wait(void) {
+  ProcessChildren *owner = calloc(1, sizeof *owner), other = {0};
+  ProcessChild *entry = malloc(sizeof *entry);
+  assert(owner && entry);
+  pid_t pid = fork();
+  assert(pid >= 0);
+  if (!pid) {
+    raise(SIGSTOP);
+    for (;;) {
+      pause();
+    }
+  }
+  process_track(owner, entry, pid);
+  int status;
+  assert(process_wait(&other, pid, &status, WUNTRACED) == -1 && errno == ECHILD);
+  assert(process_wait(&other, -1, &status, WNOHANG) == -1 && errno == ECHILD);
+  assert(process_wait(owner, 0, &status, WUNTRACED) == pid && WIFSTOPPED(status));
+  assert(process_wait(owner, -1, &status, WNOHANG) == 0);
+  assert(kill(pid, SIGCONT) == 0);
+  assert(process_wait(owner, -getpgrp(), &status, WCONTINUED) == pid &&
+         WIFCONTINUED(status));
+  assert(kill(pid, SIGKILL) == 0);
+  assert(process_wait(owner, -1, &status, 0) == pid && WTERMSIG(status) == SIGKILL);
+  assert(process_wait(owner, pid, &status, 0) == -1 && errno == ECHILD);
+  process_children_close(owner);
+}
 
 static const char *change_path;
 
@@ -186,6 +214,23 @@ int main(int argc, char **argv) {
   ZxRuntime runtime = {0};
   ZxRuntime *r = &runtime;
   zx_process_register(r, NULL);
+  check_owned_wait();
+  pid_t foreign = fork();
+  assert(foreign >= 0);
+  if (!foreign) {
+    _exit(17);
+  }
+  ZxValue pid_arg = zx_number(foreign);
+  assert(invoke(r, "process.poll", &pid_arg, 1, 1).number == -2);
+  assert(invoke(r, "process.wait", &pid_arg, 1, 1).number == -2);
+  int foreign_status;
+  assert(waitpid(foreign, &foreign_status, 0) == foreign &&
+         WEXITSTATUS(foreign_status) == 17);
+  ZxValue spawn_args[] = {zx_utf8(r, "/bin/false"), zx_null()};
+  pid_arg = invoke(r, "process.spawn", spawn_args, 2, 1);
+  assert(pid_arg.number > 0);
+  assert(invoke(r, "process.wait", &pid_arg, 1, 1).number == 1);
+  assert(invoke(r, "process.wait", &pid_arg, 1, 1).number == -2);
   int original_fds = fd_count();
   int pipe_fds[2];
   assert(pipe(pipe_fds) == 0);

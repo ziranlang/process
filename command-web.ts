@@ -102,6 +102,9 @@ export function prepare() {
             return null;
         }
       }
+      if (typeof request === "object" && "child" in request) {
+        return [38]; // ENOSYS. Browsers have no OS child process service.
+      }
       if (typeof request === "object" && "file" in request) {
         throw Error("File access requires a command-line host");
       }
