@@ -7,8 +7,11 @@
 #include <time.h>
 #include <unistd.h>
 
+enum ProcessGroup { PROCESS_INHERITED, PROCESS_NEW_GROUP, PROCESS_NEW_SESSION };
+
 typedef struct ProcessChild {
   pid_t pid;
+  enum ProcessGroup group;
   struct ProcessChild *next;
 } ProcessChild;
 
@@ -18,8 +21,18 @@ typedef struct {
 
 static void process_track(ProcessChildren *children, ProcessChild *entry, pid_t pid) {
   entry->pid = pid;
+  entry->group = PROCESS_INHERITED;
   entry->next = children->head;
   children->head = entry;
+}
+
+static inline ProcessChild *process_owned(ProcessChildren *children, pid_t pid) {
+  for (ProcessChild *entry = children->head; entry; entry = entry->next) {
+    if (entry->pid == pid) {
+      return entry;
+    }
+  }
+  return NULL;
 }
 
 static void process_forget(ProcessChild **link) {

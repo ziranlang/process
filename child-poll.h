@@ -27,10 +27,7 @@ static int child_pidfd_open(ZxRuntime *r, ProcessChildren *children, ZxValue req
       spawn_integer(r, request, "flags", &flags) || (flags & ~O_NONBLOCK)) {
     return EINVAL;
   }
-  ProcessChild *entry = children->head;
-  while (entry && entry->pid != pid) {
-    entry = entry->next;
-  }
+  ProcessChild *entry = process_owned(children, pid);
   if (!entry) {
     return ECHILD;
   }

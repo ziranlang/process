@@ -2,7 +2,7 @@
 #define _GNU_SOURCE
 #endif
 #include "../io-internal.h"
-#include "../child-wait.h"
+#include "../child-signal.h"
 #include <assert.h>
 #include <dirent.h>
 #include <fcntl.h>
@@ -31,13 +31,73 @@ static void check_owned_wait(void) {
   assert(process_wait(&other, -1, &status, WNOHANG) == -1 && errno == ECHILD);
   assert(process_wait(owner, 0, &status, WUNTRACED) == pid && WIFSTOPPED(status));
   assert(process_wait(owner, -1, &status, WNOHANG) == 0);
-  assert(kill(pid, SIGCONT) == 0);
+  assert(process_signal(&other, pid, SIGKILL) == ESRCH);
+  assert(process_signal(owner, -pid, 0) == EPERM);
+  assert(process_signal(owner, pid, SIGCONT) == 0);
   assert(process_wait(owner, -getpgrp(), &status, WCONTINUED) == pid &&
          WIFCONTINUED(status));
-  assert(kill(pid, SIGKILL) == 0);
+  assert(process_signal(owner, pid, SIGKILL) == 0);
   assert(process_wait(owner, -1, &status, 0) == pid && WTERMSIG(status) == SIGKILL);
   assert(process_wait(owner, pid, &status, 0) == -1 && errno == ECHILD);
+  assert(process_signal(owner, pid, 0) == ESRCH);
   process_children_close(owner);
+}
+
+static void check_owned_group(int session) {
+  ProcessChildren owner = {0}, other = {0};
+  ProcessChild *entry = malloc(sizeof *entry);
+  int ready[2], status;
+  assert(entry && !pipe(ready));
+  pid_t leader = fork();
+  assert(leader >= 0);
+  if (!leader) {
+    alarm(5);
+    assert(session ? setsid() > 0 : !setpgid(0, 0));
+    pid_t worker = fork();
+    assert(worker >= 0);
+    if (worker) {
+      assert(write(ready[1], &worker, sizeof worker) == sizeof worker);
+      if (session) {
+        _exit(17);
+      }
+    }
+    alarm(5);
+    for (;;) {
+      pause();
+    }
+  }
+  close(ready[1]);
+  pid_t worker, foreign = -1;
+  assert(read(ready[0], &worker, sizeof worker) == sizeof worker);
+  close(ready[0]);
+  process_track(&owner, entry, leader);
+  entry->group = session ? PROCESS_NEW_SESSION : PROCESS_NEW_GROUP;
+  if (session) {
+    siginfo_t info = {0};
+    assert(!waitid(P_PID, leader, &info, WEXITED | WNOWAIT));
+  } else {
+    foreign = fork();
+    assert(foreign >= 0);
+    if (!foreign) {
+      alarm(5);
+      for (;;) {
+        pause();
+      }
+    }
+    assert(!setpgid(foreign, leader));
+  }
+  assert(process_signal(&other, -leader, SIGKILL) == ESRCH);
+  assert(!process_signal(&owner, -leader, SIGKILL));
+  assert(process_wait(&owner, leader, &status, 0) == leader);
+  assert(session ? WIFEXITED(status) && WEXITSTATUS(status) == 17
+                 : WTERMSIG(status) == SIGKILL);
+  assert(process_signal(&owner, -leader, 0) == ESRCH);
+  assert(waitpid(worker, &status, 0) == worker && WTERMSIG(status) == SIGKILL);
+  if (!session) {
+    assert(waitpid(foreign, &status, WNOHANG) == 0);
+    assert(!kill(foreign, SIGKILL));
+    assert(waitpid(foreign, &status, 0) == foreign);
+  }
 }
 
 static const char *change_path;
@@ -439,6 +499,8 @@ int main(int argc, char **argv) {
   assert(!strcmp(stamp, "-500000000"));
   free(stamp);
   assert(prctl(PR_SET_CHILD_SUBREAPER, 1) == 0);
+  check_owned_group(0);
+  check_owned_group(1);
   ZxValue words[] = {zx_utf8(r, argv[0]), zx_utf8(r, "--descendant")};
   ZxValue keys[] = {zx_utf8(r, "timeoutMs"), zx_utf8(r, "outputLimit")};
   ZxValue values[] = {zx_number(1000), zx_number(256)};

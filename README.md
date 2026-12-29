@@ -147,6 +147,14 @@ no event was ready. Group and any-child waits scan only tracked children.
 The existing `child: "wait"` consumes the same entries and returns exit codes.
 Capture handles retain exclusive ownership of their children.
 
+Linux `child: "signal"` accepts a tracked PID or the negative ID of a group
+created at spawn. Reaping the leader revokes group access. The service checks
+parentage with `waitid` and uses pidfds for delivery. A new session allows
+kernel group delivery (Linux 6.9+), including after the leader exits. In a
+shared session unrelated processes can join the group, so delivery covers
+tracked members and descendants verified through `/proc` at signal time.
+This scan is not atomic with fork and cannot authorize orphaned descendants.
+
 Linux `pidfd_open` requires a positive PID still in the calling service's
 child table. `poll` accepts only opaque pidfds and exported pipe endpoints
 from that runtime. It uses kernel `ppoll` and never consumes a wait status.

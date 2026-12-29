@@ -3,6 +3,7 @@
 #include "child-ops.h"
 #include "spawn-host.h"
 #include "child-poll.h"
+#include "child-signal.h"
 #include <signal.h>
 
 static char **child_words(ZxRuntime *r, ZxValue words) {
@@ -31,6 +32,12 @@ static ZxValue child_request(ZxRuntime *r, ProcessChildren *children, ZxValue re
   int value = 0, error = EINVAL;
   if (!strcmp(operation, "breakpoint")) {
     error = raise(SIGTRAP) ? errno : 0;
+  } else if (!strcmp(operation, "signal")) {
+    int target, number;
+    if (!spawn_integer(r, request, "target", &target) &&
+        !spawn_integer(r, request, "signal", &number)) {
+      error = process_signal(children, target, number);
+    }
   } else if (!strcmp(operation, "pidfd_close")) {
     error = child_pidfd_close(r, children, request);
   } else if (!strcmp(operation, "pipe") || !strcmp(operation, "pidfd_open") ||

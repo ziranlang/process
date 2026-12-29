@@ -45,6 +45,12 @@ export function main(): void {
   if (waited[0] || waited[1] !== 1) {
     throw Error("incorrect exit status");
   }
+  for (const target of [0, -1, -2147483648, child[1], -child[1]]) {
+    const rejected = childRequest({ child: "signal", target, signal: 0 });
+    if (rejected[0] !== (target === child[1] || target === -child[1] ? 3 : 22)) {
+      throw Error("unsafe or stale signal target accepted");
+    }
+  }
   // A numeric source outside the three standard channels must never
   // resolve to a runner descriptor, even when it is open in the host.
   const denied = childRequest({

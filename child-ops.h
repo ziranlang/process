@@ -19,6 +19,19 @@ static void process_free_words(char **words) {
 static int process_spawn(ProcessChildren *children, const char *path, char **argv,
                          char **env, posix_spawn_file_actions_t *actions,
                          posix_spawnattr_t *attrs, int *pid) {
+  /* Authority comes from the attributes used at launch, never from the
+   * child's current group alone. Joining an existing group grants nothing. */
+  short flags = 0;
+  pid_t group = 0;
+  if (attrs) {
+    int error = posix_spawnattr_getflags(attrs, &flags);
+    if (!error && (flags & POSIX_SPAWN_SETPGROUP)) {
+      error = posix_spawnattr_getpgroup(attrs, &group);
+    }
+    if (error) {
+      return error;
+    }
+  }
   ProcessChild *entry = malloc(sizeof *entry);
   if (!entry) {
     return ENOMEM;
@@ -27,6 +40,14 @@ static int process_spawn(ProcessChildren *children, const char *path, char **arg
   int code = posix_spawn(&child, path, actions, attrs, argv, env);
   if (!code) {
     process_track(children, entry, child);
+    if ((flags & POSIX_SPAWN_SETPGROUP) && !group) {
+      entry->group = PROCESS_NEW_GROUP;
+    }
+#ifdef POSIX_SPAWN_SETSID
+    if (flags & POSIX_SPAWN_SETSID) {
+      entry->group = PROCESS_NEW_SESSION;
+    }
+#endif
     *pid = child;
   } else {
     free(entry);
