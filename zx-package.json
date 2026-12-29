@@ -5,6 +5,10 @@
   "license": "BSD-3-Clause",
   "description": "Program arguments, environment and child processes.",
   "entries": {
+    "streams": {
+      "source": "streams.c",
+      "kind": "library"
+    },
     "async-hooks": {
       "source": "async-hooks.c",
       "kind": "library"

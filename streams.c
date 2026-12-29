@@ -1,0 +1,26 @@
+/* Standard stream byte operations preserve embedded NUL and split UTF-8. */
+#include <stdio.h>
+#include <zx.h>
+
+static double read_byte(void) {
+  return fgetc(stdin);
+}
+
+static double write_bytes(Value bytes, double channel) {
+  FILE *out = channel == 2 ? stderr : stdout;
+  int n = zx_length(bytes), i = 0;
+  for (; i < n; i++) {
+    if (fputc((unsigned char)zx_number(zx_get(bytes, i)), out) == EOF) {
+      break;
+    }
+  }
+  if (fflush(out) == EOF) {
+    return -1;
+  }
+  return i;
+}
+
+static void zx_module_init(void) {
+  zxv_export("readByte", zxv_callback(read_byte));
+  zxv_export("writeBytes", zxv_callback(write_bytes));
+}
