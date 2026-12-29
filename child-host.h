@@ -1,6 +1,7 @@
 #ifndef ZIRAN_PROCESS_CHILD_HOST_H
 #define ZIRAN_PROCESS_CHILD_HOST_H
 #include "child-ops.h"
+#include <signal.h>
 
 static char **child_words(ZxRuntime *r, ZxValue words) {
   if (words.type != ZX_ARRAY) {
@@ -25,7 +26,9 @@ static char **child_words(ZxRuntime *r, ZxValue words) {
 
 static ZxValue child_request(ZxRuntime *r, ZxValue request, const char *operation) {
   int value = 0, error = EINVAL;
-  if (!strcmp(operation, "start")) {
+  if (!strcmp(operation, "breakpoint")) {
+    error = raise(SIGTRAP) ? errno : 0;
+  } else if (!strcmp(operation, "start")) {
     char *path = file_text(r, request, "path"), *cwd = file_text(r, request, "cwd");
     char **args = child_words(r, zx_get(r, request, zx_utf8(r, "args")));
     char **env = child_words(r, zx_get(r, request, zx_utf8(r, "env")));
