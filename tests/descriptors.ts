@@ -30,4 +30,21 @@ export function main(): void {
   if (waited[0] || waited[1] !== 1) {
     throw Error("incorrect exit status");
   }
+  // A numeric source outside the three standard channels must never
+  // resolve to a runner descriptor, even when it is open in the host.
+  const denied = childRequest({
+    child: "spawn",
+    path: "/bin/true",
+    args: ["true"],
+    env: [],
+    slots: [{ fd: 1, source: 42, flags: 0, cloexec: 0 }],
+    actions: [],
+    flags: 0,
+    group: 0,
+    policy: 0,
+    priority: 0
+  });
+  if (denied[0] !== 9 || denied.length !== 1) {
+    throw Error("accepted an ambient descriptor");
+  }
 }

@@ -1,6 +1,7 @@
 #ifndef ZIRAN_PROCESS_CHILD_HOST_H
 #define ZIRAN_PROCESS_CHILD_HOST_H
 #include "child-ops.h"
+#include "spawn-host.h"
 #include <signal.h>
 
 static char **child_words(ZxRuntime *r, ZxValue words) {
@@ -29,11 +30,18 @@ static ZxValue child_request(ZxRuntime *r, ProcessChildren *children, ZxValue re
   int value = 0, error = EINVAL;
   if (!strcmp(operation, "breakpoint")) {
     error = raise(SIGTRAP) ? errno : 0;
-  } else if (!strcmp(operation, "start")) {
+  } else if (!strcmp(operation, "pipe")) {
+    ZxValue reply[] = {zx_number(0), zx_void()};
+    error = spawn_pipe_call(r, request, &reply[1]);
+    reply[0] = zx_number(error);
+    return zx_array(r, reply, error ? 1 : 2);
+  } else if (!strcmp(operation, "start") || !strcmp(operation, "spawn")) {
     char *path = file_text(r, request, "path"), *cwd = file_text(r, request, "cwd");
     char **args = child_words(r, zx_get(r, request, zx_utf8(r, "args")));
     char **env = child_words(r, zx_get(r, request, zx_utf8(r, "env")));
-    error = process_launch(children, path, args, env, cwd, &value);
+    error = !strcmp(operation, "spawn")
+                ? spawn_request(r, children, request, path, args, env, &value)
+                : process_launch(children, path, args, env, cwd, &value);
     process_free_words(args);
     process_free_words(env);
     free(path);

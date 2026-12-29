@@ -16,6 +16,24 @@ static void process_free_words(char **words) {
   }
 }
 
+static int process_spawn(ProcessChildren *children, const char *path, char **argv,
+                         char **env, posix_spawn_file_actions_t *actions,
+                         posix_spawnattr_t *attrs, int *pid) {
+  ProcessChild *entry = malloc(sizeof *entry);
+  if (!entry) {
+    return ENOMEM;
+  }
+  pid_t child;
+  int code = posix_spawn(&child, path, actions, attrs, argv, env);
+  if (!code) {
+    process_track(children, entry, child);
+    *pid = child;
+  } else {
+    free(entry);
+  }
+  return code;
+}
+
 /* Supply the exact argument and environment vectors. No shell or path lookup.
  * Files omitted by the caller are closed in the child only. */
 static int process_launch(ProcessChildren *children, const char *path, char **argv,
@@ -38,21 +56,10 @@ static int process_launch(ProcessChildren *children, const char *path, char **ar
   for (int fd = 0; !code && fd < 3; fd++) {
     code = posix_spawn_file_actions_addclose(&actions, fd);
   }
-  ProcessChild *entry = NULL;
-  if (!code && !(entry = malloc(sizeof *entry))) {
-    code = ENOMEM;
-  }
-  pid_t child;
   if (!code) {
-    code = posix_spawn(&child, path, &actions, NULL, argv, env);
+    code = process_spawn(children, path, argv, env, &actions, NULL, pid);
   }
   posix_spawn_file_actions_destroy(&actions);
-  if (!code) {
-    process_track(children, entry, child);
-    *pid = child;
-  } else {
-    free(entry);
-  }
   return code;
 }
 

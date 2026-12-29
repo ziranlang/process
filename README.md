@@ -135,7 +135,12 @@ program name without a slash is looked up on `PATH`, like `execvp`.
 `wait(pid)` blocks until the child exits and returns the same statuses.
 Both operations accept only children of this runtime's `spawn` binding.
 
-The Linux process value service tracks its own `child: "start"` calls. Its
+The Linux process value service tracks its own `child: "start"` and
+`child: "spawn"` calls. Spawn uses libc file actions and attributes, with
+`addclosefrom_np` (glibc 2.34+) to isolate the child from runner descriptors.
+Only standard streams, null devices and opaque pipe endpoints can seed the
+child descriptor table. The service applies ordered open, close, dup2, chdir
+and fchdir actions to that table before exec. Its
 `child: "waitpid"` request takes `pid` and `options` and returns `[errno]` on
 failure or `[0, pid, status]` with the raw Linux wait word. A zero PID means
 no event was ready. Group and any-child waits scan only tracked children.
