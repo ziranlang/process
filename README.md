@@ -147,6 +147,12 @@ no event was ready. Group and any-child waits scan only tracked children.
 The existing `child: "wait"` consumes the same entries and returns exit codes.
 Capture handles retain exclusive ownership of their children.
 
+Linux `pidfd_open` requires a positive PID still in the calling service's
+child table. `poll` accepts only opaque pidfds and exported pipe endpoints
+from that runtime. It uses kernel `ppoll` and never consumes a wait status.
+`pidfd_close` releases the handle independently of reaping. Unsupported
+kernels return `ENOSYS`.
+
 `access(path)` reports existence, `mkdir(path)` creates one directory,
 `unlink(path)` removes a file and `rename(from, to)` renames it. The
 Workbook save flow uses them for its atomic temp-file rename and cleanup.

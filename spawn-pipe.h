@@ -31,6 +31,7 @@ static ssize_t spawn_pipe_write(int fd, const char *bytes, size_t length) {
 /* The guest receives an opaque pair. Neither endpoint can be selected by
  * supplying a host descriptor number. */
 typedef struct {
+  ZxRuntime *owner;
   int fd[2];
 } SpawnPipe;
 
@@ -56,7 +57,9 @@ static int spawn_integer(ZxRuntime *r, ZxValue item, const char *name, int *out)
 }
 
 static SpawnPipe *spawn_pair(ZxRuntime *r, ZxValue item) {
-  return zx_userdata_data(zx_get(r, item, zx_utf8(r, "pair")), &spawn_pipe_class);
+  SpawnPipe *p =
+      zx_userdata_data(zx_get(r, item, zx_utf8(r, "pair")), &spawn_pipe_class);
+  return p && p->owner == r ? p : NULL;
 }
 
 static int spawn_pipe_call(ZxRuntime *r, ZxValue request, ZxValue *value) {
@@ -69,6 +72,7 @@ static int spawn_pipe_call(ZxRuntime *r, ZxValue request, ZxValue *value) {
     if (!p) {
       return ENOMEM;
     }
+    p->owner = r;
     if (process_pipe(p->fd)) {
       int error = errno;
       free(p);

@@ -2,6 +2,7 @@
 #define ZIRAN_PROCESS_CHILD_HOST_H
 #include "child-ops.h"
 #include "spawn-host.h"
+#include "child-poll.h"
 #include <signal.h>
 
 static char **child_words(ZxRuntime *r, ZxValue words) {
@@ -30,9 +31,18 @@ static ZxValue child_request(ZxRuntime *r, ProcessChildren *children, ZxValue re
   int value = 0, error = EINVAL;
   if (!strcmp(operation, "breakpoint")) {
     error = raise(SIGTRAP) ? errno : 0;
-  } else if (!strcmp(operation, "pipe")) {
+  } else if (!strcmp(operation, "pidfd_close")) {
+    error = child_pidfd_close(r, children, request);
+  } else if (!strcmp(operation, "pipe") || !strcmp(operation, "pidfd_open") ||
+             !strcmp(operation, "poll")) {
     ZxValue reply[] = {zx_number(0), zx_void()};
-    error = spawn_pipe_call(r, request, &reply[1]);
+    if (!strcmp(operation, "pipe")) {
+      error = spawn_pipe_call(r, request, &reply[1]);
+    } else if (!strcmp(operation, "poll")) {
+      error = child_poll_wait(r, children, request, &reply[1]);
+    } else {
+      error = child_pidfd_open(r, children, request, &reply[1]);
+    }
     reply[0] = zx_number(error);
     return zx_array(r, reply, error ? 1 : 2);
   } else if (!strcmp(operation, "start") || !strcmp(operation, "spawn")) {

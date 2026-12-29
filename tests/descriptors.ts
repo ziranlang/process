@@ -26,6 +26,21 @@ export function main(): void {
   if (child[0] || child[1] <= 0) {
     throw Error("spawn failed");
   }
+  const handle = childRequest({ child: "pidfd_open", pid: child[1], flags: 0 });
+  if (handle[0] || typeof handle[1] === "number") {
+    throw Error("expected an opaque child handle");
+  }
+  const closed = childRequest({ child: "pidfd_close", handle: handle[1] });
+  const closedAgain = childRequest({ child: "pidfd_close", handle: handle[1] });
+  const forged = childRequest({
+    child: "poll",
+    seconds: 0,
+    nanos: 0,
+    items: [{ handle: 1, end: -1, events: 1 }]
+  });
+  if (closed[0] || closedAgain[0] !== 9 || forged[0] !== 9) {
+    throw Error("invalid process handle accepted");
+  }
   const waited = childRequest({ child: "wait", pid: child[1] });
   if (waited[0] || waited[1] !== 1) {
     throw Error("incorrect exit status");
