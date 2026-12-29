@@ -1,5 +1,6 @@
 /* Standard stream byte operations preserve embedded NUL and split UTF-8. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <zx.h>
 
 static double read_byte(void) {
@@ -20,7 +21,12 @@ static double write_bytes(Value bytes, double channel) {
   return i;
 }
 
+static void terminate_process(double code) {
+  _Exit((int)code);
+}
+
 static void zx_module_init(void) {
+  zxv_export("terminate", zxv_callback(terminate_process));
   zxv_export("readByte", zxv_callback(read_byte));
   zxv_export("writeBytes", zxv_callback(write_bytes));
 }
