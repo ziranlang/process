@@ -5,7 +5,7 @@
 - Open files beneath directory handles, create pipes and launch children with explicit argument and environment vectors on Linux.
 - Use file links, ownership, timestamps and truncation through the process service.
 - Query process identity, environment and working directory from portable C programs.
-- Read standard input and write byte arrays directly to standard output and error.
+- Read standard input and write byte arrays to standard output and error with typed stream functions.
 - Native commands can resolve symbolic links and read or write binary files as ZX byte strings.
 - C programs can read their arguments with `ziran_command_argument` from `command-line.h`.
 - Read Windows launch arguments, program paths and environment variables as Unicode.

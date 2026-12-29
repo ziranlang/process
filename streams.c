@@ -26,6 +26,10 @@ static void terminate_process(double code) {
 }
 
 static void zx_module_init(void) {
+  zxv_type_source("export declare function readByte(): number;\n"
+                  "export declare function writeBytes(bytes: number[] | Uint8Array, "
+                  "channel: number): number;\n"
+                  "export declare function terminate(code: number): void;\n");
   zxv_export("terminate", zxv_callback(terminate_process));
   zxv_export("readByte", zxv_callback(read_byte));
   zxv_export("writeBytes", zxv_callback(write_bytes));
