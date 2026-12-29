@@ -62,8 +62,12 @@
     "service": "service.json",
     "include": [
       "arguments.h",
+      "child-host.h",
+      "child-ops.h",
+      "descriptor-ops.h",
       "file-host.h",
-      "io-internal.h"
+      "io-internal.h",
+      "path-host.h"
     ],
     "native": "native.json"
   },
