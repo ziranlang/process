@@ -54,7 +54,8 @@ static void capture_finalize(void *data) {
   free(capture);
 }
 
-static const ZxClass capture_class = {"ProcessCapture", capture_finalize, NULL};
+static const ZxClass capture_class = {.name = "ProcessCapture",
+                                      .finalize = capture_finalize};
 
 static ZxValue capture_close(ZxRuntime *r, ZxValue self, const ZxValue *args,
                              size_t count) {

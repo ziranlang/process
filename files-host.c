@@ -262,7 +262,8 @@ static void regular_finalize(void *data) {
   free(file);
 }
 
-static const ZxClass regular_class = {"RegularFile", regular_finalize, NULL};
+static const ZxClass regular_class = {.name = "RegularFile",
+                                      .finalize = regular_finalize};
 
 static RegularFile *regular_checked(ZxRuntime *r, const ZxValue *args, size_t count) {
   RegularFile *file = zx_check_userdata(args, count, 0, &regular_class, "regularFile");
@@ -729,7 +730,7 @@ static void lease_finalize(void *data) {
   free(lease);
 }
 
-static const ZxClass lease_class = {"ProcessLease", lease_finalize, NULL};
+static const ZxClass lease_class = {.name = "ProcessLease", .finalize = lease_finalize};
 
 static ZxValue lease_close(ZxRuntime *r, ZxValue self, const ZxValue *args,
                            size_t count) {
@@ -782,7 +783,7 @@ static void mutex_finalize(void *data) {
   mutex_release(data);
 }
 
-static const ZxClass mutex_class = {"ProcessMutex", mutex_finalize, NULL};
+static const ZxClass mutex_class = {.name = "ProcessMutex", .finalize = mutex_finalize};
 
 static ZxValue mutex_acquire(ZxRuntime *r, ZxValue self, const ZxValue *args,
                              size_t count) {

@@ -18,7 +18,8 @@ static void child_pidfd_free(void *data) {
   free(p);
 }
 
-static const ZxClass child_pidfd_class = {"process.pidfd", child_pidfd_free, NULL};
+static const ZxClass child_pidfd_class = {.name = "process.pidfd",
+                                          .finalize = child_pidfd_free};
 
 static int child_pidfd_open(ZxRuntime *r, ProcessChildren *children, ZxValue request,
                             ZxValue *handle) {

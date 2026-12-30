@@ -108,8 +108,8 @@ static ZxValue method_env_value(ZxRuntime *r, ZxValue fn, const ZxValue *args,
   return environment_value(r, args, count, 1);
 }
 
-static const ZxClass children_class = {"process.children", process_children_close,
-                                       NULL};
+static const ZxClass children_class = {.name = "process.children",
+                                       .finalize = process_children_close};
 
 static ProcessChildren *native_children(ZxValue fn) {
   return zx_userdata_data(fn.heap->items[0], &children_class);

@@ -46,7 +46,8 @@ static void spawn_pipe_free(void *data) {
   free(p);
 }
 
-static const ZxClass spawn_pipe_class = {"process.pipe", spawn_pipe_free, NULL};
+static const ZxClass spawn_pipe_class = {.name = "process.pipe",
+                                         .finalize = spawn_pipe_free};
 
 static int spawn_integer(ZxRuntime *r, ZxValue item, const char *name, int *out) {
   double v = file_number(r, item, name, NAN);
