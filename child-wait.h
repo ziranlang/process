@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <limits.h>
 #include <stdlib.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -52,8 +53,8 @@ static void process_children_close(void *data) {
 
 /* Never pass a wildcard to the kernel. Scan all eligible children before
  * sleeping so a slow sibling cannot hide a completed one. */
-static pid_t process_wait(ProcessChildren *children, pid_t selector, int *status,
-                          int options) {
+static pid_t process_wait_usage(ProcessChildren *children, pid_t selector, int *status,
+                                int options, struct rusage *usage) {
   if (options & ~(WNOHANG | WUNTRACED | WCONTINUED)) {
     errno = EINVAL;
     return -1;
@@ -72,7 +73,9 @@ static pid_t process_wait(ProcessChildren *children, pid_t selector, int *status
         link = &(*link)->next;
         continue;
       }
-      pid_t result = waitpid(pid, status, selector > 0 ? options : options | WNOHANG);
+      int flags = selector > 0 ? options : options | WNOHANG;
+      pid_t result =
+          usage ? wait4(pid, status, flags, usage) : waitpid(pid, status, flags);
       if (result < 0) {
         if (errno != ECHILD) {
           return -1;
@@ -101,5 +104,10 @@ static pid_t process_wait(ProcessChildren *children, pid_t selector, int *status
       return -1;
     }
   }
+}
+
+static pid_t process_wait(ProcessChildren *children, pid_t selector, int *status,
+                          int options) {
+  return process_wait_usage(children, selector, status, options, NULL);
 }
 #endif

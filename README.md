@@ -143,7 +143,9 @@ child descriptor table. The service applies ordered open, close, dup2, chdir
 and fchdir actions to that table before exec. Its
 `child: "waitpid"` request takes `pid` and `options` and returns `[errno]` on
 failure or `[0, pid, status]` with the raw Linux wait word. A zero PID means
-no event was ready. Group and any-child waits scan only tracked children.
+no event was ready. The `wait4` operation appends the kernel's resource usage
+in `getrusage` field order when a child reports an event. Group and any-child
+waits scan only tracked children.
 The existing `child: "wait"` consumes the same entries and returns exit codes.
 Capture handles retain exclusive ownership of their children.
 

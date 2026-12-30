@@ -37,7 +37,11 @@ static void check_owned_wait(void) {
   assert(process_wait(owner, -getpgrp(), &status, WCONTINUED) == pid &&
          WIFCONTINUED(status));
   assert(process_signal(owner, pid, SIGKILL) == 0);
-  assert(process_wait(owner, -1, &status, 0) == pid && WTERMSIG(status) == SIGKILL);
+  struct rusage usage = {0};
+  assert(process_wait_usage(&other, pid, &status, 0, &usage) == -1 && errno == ECHILD);
+  assert(process_wait_usage(owner, -1, &status, 0, &usage) == pid &&
+         WTERMSIG(status) == SIGKILL);
+  assert(usage.ru_nvcsw > 0);
   assert(process_wait(owner, pid, &status, 0) == -1 && errno == ECHILD);
   assert(process_signal(owner, pid, 0) == ESRCH);
   process_children_close(owner);

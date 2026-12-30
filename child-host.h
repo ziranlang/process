@@ -63,8 +63,10 @@ static ZxValue child_request(ZxRuntime *r, ProcessChildren *children, ZxValue re
     process_free_words(env);
     free(path);
     free(cwd);
-  } else if (!strcmp(operation, "wait") || !strcmp(operation, "waitpid")) {
-    int raw = !strcmp(operation, "waitpid");
+  } else if (!strcmp(operation, "wait") || !strcmp(operation, "waitpid") ||
+             !strcmp(operation, "wait4")) {
+    int usage = !strcmp(operation, "wait4");
+    int raw = usage || !strcmp(operation, "waitpid");
     double pid = file_number(r, request, "pid", NAN);
     double options = raw ? file_number(r, request, "options", NAN) : 0;
     if (pid >= (raw ? INT_MIN : 1) && pid <= INT_MAX && pid == floor(pid) &&
@@ -73,8 +75,34 @@ static ZxValue child_request(ZxRuntime *r, ProcessChildren *children, ZxValue re
         error = process_reap(children, (int)pid, &value);
       } else {
         int status = 0;
-        value = process_wait(children, (int)pid, &status, (int)options);
+        struct rusage u;
+        value = process_wait_usage(children, (int)pid, &status, (int)options,
+                                   usage ? &u : NULL);
         if (value >= 0) {
+          if (value && usage) {
+            ZxValue fields[] = {zx_number(0),
+                                zx_number(u.ru_utime.tv_sec),
+                                zx_number(u.ru_utime.tv_usec),
+                                zx_number(u.ru_stime.tv_sec),
+                                zx_number(u.ru_stime.tv_usec),
+                                zx_number(u.ru_maxrss),
+                                zx_number(u.ru_ixrss),
+                                zx_number(u.ru_idrss),
+                                zx_number(u.ru_isrss),
+                                zx_number(u.ru_minflt),
+                                zx_number(u.ru_majflt),
+                                zx_number(u.ru_nswap),
+                                zx_number(u.ru_inblock),
+                                zx_number(u.ru_oublock),
+                                zx_number(u.ru_msgsnd),
+                                zx_number(u.ru_msgrcv),
+                                zx_number(u.ru_nsignals),
+                                zx_number(u.ru_nvcsw),
+                                zx_number(u.ru_nivcsw)};
+            ZxValue reply[] = {zx_number(0), zx_number(value), zx_number(status),
+                               zx_array(r, fields, sizeof fields / sizeof fields[0])};
+            return zx_array(r, reply, 4);
+          }
           ZxValue reply[] = {zx_number(0), zx_number(value), zx_number(status)};
           return zx_array(r, reply, 3);
         }
