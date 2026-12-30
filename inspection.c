@@ -19,6 +19,10 @@ static double cpu_count(void) {
   return count;
 }
 
+static zx_value platform(void) {
+  return zxv_call0(zxv_native("process.platform"));
+}
+
 static double heap_bytes(void) {
   return zxv_gc_count() * 1024;
 }
@@ -32,6 +36,7 @@ static zx_value retain(zx_value value) {
 }
 
 static void zx_module_init(void) {
+  zxv_export("platform", zxv_callback(platform));
   zxv_export("cpuCount", zxv_callback(cpu_count));
   zxv_export("heapBytes", zxv_callback(heap_bytes));
   zxv_export("collect", zxv_callback(collect));

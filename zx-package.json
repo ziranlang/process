@@ -72,7 +72,8 @@
       "descriptor-ops.h",
       "file-host.h",
       "io-internal.h",
-      "path-host.h"
+      "path-host.h",
+      "platform-host.h"
     ],
     "native": "native.json"
   },

@@ -1,5 +1,9 @@
 # process
 
+`inspection.c` reports the running target with `platform()`. It returns `linux`,
+`android`, `win32`, `darwin`, `ios`, `web` or `unknown`. The executing host
+supplies the value even when the image was built elsewhere.
+
 The `command` entry provides `argv()`, `env(name)` and `finish({status, output})`
 for command-line programs on Linux, Android and the web. Call `finish` as
 the final action. On native hosts it prints the output and exits with the

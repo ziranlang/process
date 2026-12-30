@@ -14,6 +14,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include "platform-host.h"
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -552,6 +553,7 @@ void zx_process_register(ZxRuntime *r, void *host) {
 #endif
   zx_register_native(r, "process.writeNewText", method_write_new_text);
   zx_register_native(r, "process.sleep", method_sleep);
+  zx_register_native(r, "process.platform", process_platform);
   zx_register_native(r, "process.argv", method_argv);
   zx_register_native(r, "process.exePath", method_exe_path);
   zx_register_native(r, "process.env", method_env);
