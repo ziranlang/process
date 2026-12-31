@@ -40,10 +40,12 @@ static ZxValue child_request(ZxRuntime *r, ProcessChildren *children, ZxValue re
     }
   } else if (!strcmp(operation, "pidfd_close")) {
     error = child_pidfd_close(r, children, request);
-  } else if (!strcmp(operation, "pipe") || !strcmp(operation, "pidfd_open") ||
+  } else if (!strncmp(operation, "tcp_", 4) || !strcmp(operation, "pipe") || !strcmp(operation, "pidfd_open") ||
              !strcmp(operation, "poll")) {
     ZxValue reply[] = {zx_number(0), zx_void()};
-    if (!strcmp(operation, "pipe")) {
+    if (!strncmp(operation, "tcp_", 4)) {
+      error = inet_request(r, children, request, operation + 4, &reply[1]);
+    } else if (!strcmp(operation, "pipe")) {
       error = spawn_pipe_call(r, request, &reply[1]);
     } else if (!strcmp(operation, "poll")) {
       error = child_poll_wait(r, children, request, &reply[1]);

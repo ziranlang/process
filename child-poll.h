@@ -8,10 +8,10 @@
 typedef struct {
   ProcessChildren *owner;
   int fd;
-} ChildPidfd;
+} ChildDescriptor;
 
-static void child_pidfd_free(void *data) {
-  ChildPidfd *p = data;
+static void child_descriptor_free(void *data) {
+  ChildDescriptor *p = data;
   if (p->fd >= 0) {
     close(p->fd);
   }
@@ -19,7 +19,7 @@ static void child_pidfd_free(void *data) {
 }
 
 static const ZxClass child_pidfd_class = {.name = "process.pidfd",
-                                          .finalize = child_pidfd_free};
+                                          .finalize = child_descriptor_free};
 
 static int child_pidfd_open(ZxRuntime *r, ProcessChildren *children, ZxValue request,
                             ZxValue *handle) {
@@ -37,7 +37,7 @@ static int child_pidfd_open(ZxRuntime *r, ProcessChildren *children, ZxValue req
   if (fd < 0) {
     return errno;
   }
-  ChildPidfd *p = malloc(sizeof *p);
+  ChildDescriptor *p = malloc(sizeof *p);
   if (!p) {
     close(fd);
     return ENOMEM;
@@ -53,7 +53,7 @@ static int child_pidfd_open(ZxRuntime *r, ProcessChildren *children, ZxValue req
 
 static int child_pidfd_close(ZxRuntime *r, ProcessChildren *children, ZxValue request) {
   ZxValue handle = zx_get(r, request, zx_utf8(r, "handle"));
-  ChildPidfd *p = zx_userdata_data(handle, &child_pidfd_class);
+  ChildDescriptor *p = zx_userdata_data(handle, &child_pidfd_class);
   if (!p || p->owner != children || p->fd < 0) {
     return EBADF;
   }
@@ -62,7 +62,9 @@ static int child_pidfd_close(ZxRuntime *r, ProcessChildren *children, ZxValue re
   return close(fd) ? errno : 0;
 }
 
-/* Only opaque pidfds and pipe ends issued by the process service enter
+#include "inet-host.h"
+
+/* Only opaque sockets, pidfds and pipe ends issued by the process service enter
  * ppoll. Guest slot numbers and numeric host descriptors are never inputs. */
 static int child_poll_item(ZxRuntime *r, ProcessChildren *children, ZxValue item,
                            struct pollfd *out) {
@@ -73,10 +75,13 @@ static int child_poll_item(ZxRuntime *r, ProcessChildren *children, ZxValue item
     return EINVAL;
   }
   ZxValue handle = zx_get(r, item, zx_utf8(r, "handle"));
-  ChildPidfd *p = zx_userdata_data(handle, &child_pidfd_class);
+  ChildDescriptor *p = zx_userdata_data(handle, &child_pidfd_class);
+  ChildDescriptor *tcp = zx_userdata_data(handle, &inet_class);
   SpawnPipe *pipe = zx_userdata_data(handle, &spawn_pipe_class);
   if (p && p->owner == children && end == -1) {
     out->fd = p->fd;
+  } else if (tcp && tcp->owner == children && end == O_RDWR) {
+    out->fd = tcp->fd;
   } else if (pipe && pipe->owner == r && (unsigned)end <= 1) {
     out->fd = pipe->fd[end];
   } else {

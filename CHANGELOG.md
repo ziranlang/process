@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Listen, connect and poll TCP streams on Linux IPv4 and IPv6 loopback addresses.
 - Exchange bounded messages on private Linux Unix-domain stream and sequenced-packet pairs.
 - Create anonymous Linux memory files through the process file service.
 - Browser programs can use process file operations on the WebAssembly filesystem.
