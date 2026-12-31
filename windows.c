@@ -122,6 +122,7 @@ static ZxValue method_env_value(ZxRuntime *r, ZxValue fn, const ZxValue *args,
 
 void zx_process_register(ZxRuntime *r) {
   zx_register_native(r, "process.platform", process_platform);
+  zx_register_native(r, "process.heapBytes", process_heap_bytes);
   zx_register_native(r, "process.argv", method_argv);
   zx_register_native(r, "process.exePath", method_exe_path);
   zx_register_native(r, "process.env", method_env);
