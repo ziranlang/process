@@ -379,3 +379,26 @@ and `GetEnvironmentVariableW` with the ZX runtime's UTF-16 strings. No
 third-party parser is bundled. The existing `platform/process.h` API manages
 children and does not supply the current program’s argument list. Child,
 terminal and filesystem bindings are outside this Windows provider.
+
+### Renderer restrictions on Linux x86-64
+
+Use the process file service in a disposable single-threaded child. Each request
+sets `file` to an operation below. Check `error` before continuing. `value` is
+zero on success except for the two operations that return opaque handles.
+
+- `sandbox:unshare` creates user and network namespaces together.
+- `sandbox:create` takes a nonzero Landlock ABI v1 `access` mask (bits 0–12).
+  `sandbox:path` takes a `path` and opens an O_PATH reference without following
+  procfs magic links. The service owns up to 64 live handles.
+- `sandbox:add` takes a ruleset `handle`, path `parent` and allowed `access`.
+  Use `sandbox:close` with `handle` to release either kind.
+- `sandbox:no-new-privs` sets the irreversible privilege restriction.
+  `sandbox:restrict` applies the ruleset `handle` to the calling thread.
+- `sandbox:filter` takes `data` containing 1–4096 native Linux `sock_filter`
+  instructions as ZX bytes. The kernel verifies the program and installs it
+  with flags zero. The caller supplies the complete policy, including arch checks.
+
+These calls reuse the process service lifetime and file errors and invoke the
+Linux UAPI directly. No policy library or guest syscall dispatcher is involved.
+Close unneeded descriptors before lockdown. Landlock does not revoke existing
+open files, and a filter takes effect before the service returns to its caller.

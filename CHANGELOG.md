@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Linux x86-64 renderers can restrict themselves with Landlock, seccomp and isolated user and network namespaces.
 - Single-threaded Linux programs can fork and wait for their own children.
 - Listen, connect and poll TCP streams on Linux IPv4 and IPv6 loopback addresses.
 - Exchange bounded messages on private Linux Unix-domain stream and sequenced-packet pairs.

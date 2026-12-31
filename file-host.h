@@ -43,6 +43,8 @@ static const char *file_error_name(int number) {
                {ENOTDIR, "ENOTDIR"}, {ENOTEMPTY, "ENOTEMPTY"},
                {EPERM, "EPERM"},     {EROFS, "EROFS"},
                {EXDEV, "EXDEV"},     {EFBIG, "EFBIG"},
+               {ENOSYS, "ENOSYS"}, {EOPNOTSUPP, "EOPNOTSUPP"},
+               {ENOMSG, "ENOMSG"}, {E2BIG, "E2BIG"},
                {EOVERFLOW, "EOVERFLOW"}};
 
   for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
@@ -498,6 +500,9 @@ static ZxValue file_list(ZxRuntime *r, const char *path) {
 #include "descriptor-ops.h"
 
 static ZxValue process_file(ZxRuntime *r, ZxValue request, const char *operation) {
+  if (!strncmp(operation, "sandbox:", 8)) {
+    return file_error(r, ENOSYS, operation, NULL, NULL);
+  }
   if (!strncmp(operation, "fd:", 3)) {
     return file_descriptor(r, request, operation + 3);
   }

@@ -8,14 +8,23 @@
 #if defined(__linux__) && !defined(__ANDROID__)
 #include "child-host.h"
 #include "unix-stream-host.h"
+#ifdef __x86_64__
+#include "sandbox-host.h"
+#endif
 
 typedef struct {
   ProcessChildren *children;
   ProcessStreams streams;
+#ifdef __x86_64__
+  ProcessSandbox sandbox;
+#endif
 } ProcessCommand;
 
 static void process_command_close(void *data) {
   ProcessCommand *command = data;
+#ifdef __x86_64__
+  sandbox_dispose(&command->sandbox);
+#endif
   process_streams_close(&command->streams);
   process_children_close(command->children);
   free(command);
@@ -130,7 +139,27 @@ static ZxValue command_call(ZxRuntime *r, void *state, ZxValue request) {
     }
     ZxValue file = zx_get(r, request, zx_utf8(r, "file"));
     if (file.type == ZX_STRING) {
-      char *operation = zx_to_utf8(r, file);
+      char *operation = file_text(r, request, "file");
+      if (!operation) {
+        return file_error(r, EINVAL, "file", NULL, NULL);
+      }
+#if defined(__linux__) && defined(__x86_64__) && !defined(__ANDROID__)
+      ProcessSandbox *sandbox = &((ProcessCommand *)state)->sandbox;
+      if (!strncmp(operation, "sandbox:", 8)) {
+        int value = sandbox_apply(r, sandbox, request, operation + 8);
+        ZxValue result = value < 0 ? file_error(r, errno, operation, NULL, NULL)
+                                   : file_reply(r, "value", zx_number(value));
+        free(operation);
+        return result;
+      }
+      if (sandbox->serial &&
+          (!strncmp(operation, "fd:", 3) || !strcmp(operation, "beneath")) &&
+          sandbox_private_fd(sandbox, file_number(r, request, "fd", -1))) {
+        ZxValue result = file_error(r, EBADF, operation, NULL, NULL);
+        free(operation);
+        return result;
+      }
+#endif
 #if defined(__linux__) && !defined(__ANDROID__)
       if (!strncmp(operation, "fd:", 3)) {
         ProcessCommand *command = state;

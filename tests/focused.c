@@ -302,6 +302,10 @@ static int helper(int argc, char **argv) {
   return 2;
 }
 
+#ifdef __x86_64__
+#include "sandbox.h"
+#endif
+
 int main(int argc, char **argv) {
   int helper_result = helper(argc, argv);
   if (helper_result >= 0) {
@@ -313,6 +317,9 @@ int main(int argc, char **argv) {
   ZxRuntime *r = &runtime;
   zx_process_register(r, NULL);
   zx_process_prepare(r, NULL);
+#ifdef __x86_64__
+  check_sandbox(r, root);
+#endif
   check_owned_wait();
   pid_t foreign = fork();
   assert(foreign >= 0);
