@@ -302,6 +302,7 @@ static int helper(int argc, char **argv) {
   return 2;
 }
 
+#include "stream-map.h"
 #ifdef __x86_64__
 #include "sandbox.h"
 #endif
@@ -317,6 +318,7 @@ int main(int argc, char **argv) {
   ZxRuntime *r = &runtime;
   zx_process_register(r, NULL);
   zx_process_prepare(r, NULL);
+  check_stream_map();
 #ifdef __x86_64__
   check_sandbox(r, root);
 #endif

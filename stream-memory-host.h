@@ -1,6 +1,8 @@
 #ifndef ZIRAN_PROCESS_STREAM_MEMORY_HOST_H
 #define ZIRAN_PROCESS_STREAM_MEMORY_HOST_H
 
+#include "stream-map-host.h"
+
 /* Only files allocated by this service instance can be attached to a stream.
  * Handles never identify an OS descriptor and are not recycled on close. */
 enum { STREAM_MEMORY_BASE = 1073741824 };
@@ -54,13 +56,21 @@ static ZxValue stream_memory_io(ZxRuntime *r, StreamMemory **head, ZxValue req,
     if (id == file->fd) return file_error(r, EBADF, op, NULL, NULL);
     if (id != file->id) continue;
     int fd = file->fd;
+    if (!strcmp(op, "map")) {
+      return stream_map(r, fd);
+    }
+    if (!strcmp(op, "seals")) {
+      return stream_seals(r, fd, req);
+    }
     if (!strcmp(op, "close")) {
       *link = file->next;
       free(file);
     }
     return file_descriptor_io(r, req, op, fd);
   }
-  if (id >= STREAM_MEMORY_BASE) return file_error(r, EBADF, op, NULL, NULL);
+  if (id >= STREAM_MEMORY_BASE || !strcmp(op, "map") || !strcmp(op, "seals")) {
+    return file_error(r, EBADF, op, NULL, NULL);
+  }
   return file_descriptor(r, req, op);
 }
 #endif

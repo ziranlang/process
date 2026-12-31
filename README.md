@@ -402,3 +402,18 @@ These calls reuse the process service lifetime and file errors and invoke the
 Linux UAPI directly. No policy library or guest syscall dispatcher is involved.
 Close unneeded descriptors before lockdown. Landlock does not revoke existing
 open files, and a filter takes effect before the service returns to its caller.
+
+### Shared stream memory on Linux
+
+Create `stream:memory` with `flags` 2 (allow sealing), then set its length
+with `fd:ftruncate`. Use that stream memory ID as `fd` for `fd:seals` with
+`add` 6 to prevent shrinking and growing. `add` accepts seal masks 0–7 or
+−1 to query the current seals. `fd:map` requires both size seals and maps the
+whole file read/write with `MAP_SHARED`, from one byte through 64 MiB.
+
+The returned callable reads an unsigned little-endian number with `(offset,
+width)` or writes the low bytes of a signed or unsigned 32-bit integer with
+`(offset, width, value)`. Widths are 1–4 bytes. Writes and zero-argument
+disposal return zero. Invalid calls return negative errno. Closing the ID
+leaves existing mappings usable until disposal or finalization. Synchronize
+readers and writers separately. Multi-byte operations are not atomic.
