@@ -5,6 +5,19 @@
 #include <netinet/tcp.h>
 #include <sys/socket.h>
 
+static int ipv4_peer(ZxRuntime *r, ZxValue request, struct sockaddr_in *peer) {
+  double address = file_number(r, request, "address", -1);
+  double port = file_number(r, request, "port", -1);
+  if (!(address >= 0 && address <= 4294967295.0 && address == (uint32_t)address &&
+        port >= 1 && port <= 65535 && port == (uint16_t)port)) {
+    return 0;
+  }
+  *peer = (struct sockaddr_in){.sin_family = AF_INET,
+                               .sin_addr.s_addr = htonl((uint32_t)address),
+                               .sin_port = htons((uint16_t)port)};
+  return 1;
+}
+
 /* The stream registry resolves the private AF_INET handle before dispatch.
  * Only numeric IPv4 endpoints and the two client options used by HTTP cross
  * this boundary. The caller cannot supply a host descriptor or native flags. */
@@ -12,16 +25,10 @@ static ZxValue tcp_stream_request(ZxRuntime *r, int fd, ZxValue request,
                                   const char *op) {
   int result = 0;
   if (!strcmp(op, "connect")) {
-    double address = file_number(r, request, "address", -1);
-    double port = file_number(r, request, "port", -1);
-    if (!(address >= 0 && address <= 4294967295.0 && address == (uint32_t)address &&
-          port >= 1 && port <= 65535 && port == (uint16_t)port)) {
+    struct sockaddr_in peer;
+    if (!ipv4_peer(r, request, &peer)) {
       return file_error(r, EINVAL, op, NULL, NULL);
     }
-    struct sockaddr_in peer = {0};
-    peer.sin_family = AF_INET;
-    peer.sin_addr.s_addr = htonl((uint32_t)address);
-    peer.sin_port = htons((uint16_t)port);
     result = connect(fd, (struct sockaddr *)&peer, sizeof peer);
   } else if (!strcmp(op, "nodelay") || !strcmp(op, "setfl")) {
     double value = file_number(r, request, "enabled", -1);

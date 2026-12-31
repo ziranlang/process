@@ -9,7 +9,8 @@
 /* Stream indices are scoped to one process service. Neither a poll entry nor
  * an I/O request can name an inherited descriptor or a regular file. */
 typedef struct {
-  int fd[64], family[64]; /* fd + 1 so zero-initialized entries are unused. */
+  int fd[64], family[64],
+      datagram[64]; /* fd + 1 so zero-initialized entries are unused. */
 } ProcessStreams;
 
 static void process_streams_close(ProcessStreams *streams) {
@@ -40,8 +41,8 @@ static ZxValue stream_poll_request(ZxRuntime *r, ProcessStreams *streams, ZxValu
   int timeout;
   ZxValue input = zx_get(r, req, file_key(r, "data"));
   if (stream_integer(r, req, "timeout", INT_MIN, INT_MAX, &timeout) ||
-      input.type != ZX_STRING || !zx_byte_view(r, input) ||
-      input.heap->length > 256 || input.heap->length % 4) {
+      input.type != ZX_STRING || !zx_byte_view(r, input) || input.heap->length > 256 ||
+      input.heap->length % 4) {
     return stream_error(r, EINVAL, "poll");
   }
   size_t count = input.heap->length / 4;
@@ -67,9 +68,10 @@ static ZxValue stream_poll_request(ZxRuntime *r, ProcessStreams *streams, ZxValu
 static ZxValue stream_request(ZxRuntime *r, ProcessStreams *streams, ZxValue req,
                               const char *op) {
   int slot;
-  if (!strcmp(op, "open")) {
+  int udp = !strcmp(op, "udp:open");
+  if (udp || !strcmp(op, "open")) {
     int family, nonblock;
-    if (stream_integer(r, req, "family", 1, 2, &family) ||
+    if (stream_integer(r, req, "family", udp ? 2 : 1, 2, &family) ||
         stream_integer(r, req, "nonblock", 0, 1, &nonblock)) {
       return stream_error(r, EINVAL, op);
     }
@@ -78,13 +80,15 @@ static ZxValue stream_request(ZxRuntime *r, ProcessStreams *streams, ZxValue req
     if (slot == 64) {
       return stream_error(r, EMFILE, op);
     }
-    int flags = SOCK_STREAM | SOCK_CLOEXEC | (nonblock ? SOCK_NONBLOCK : 0);
+    int flags = (udp ? SOCK_DGRAM : SOCK_STREAM) | SOCK_CLOEXEC |
+                (nonblock ? SOCK_NONBLOCK : 0);
     int fd = socket(family == 1 ? AF_UNIX : AF_INET, flags, 0);
     if (fd < 0) {
       return stream_error(r, errno, op);
     }
     streams->fd[slot] = fd + 1;
     streams->family[slot] = family;
+    streams->datagram[slot] = udp;
     return file_reply(r, "value", zx_number(slot));
   }
   if (!strcmp(op, "poll")) {
@@ -94,12 +98,14 @@ static ZxValue stream_request(ZxRuntime *r, ProcessStreams *streams, ZxValue req
     return stream_error(r, EBADF, op);
   }
   int fd = streams->fd[slot] - 1;
-  if (!strncmp(op, "tcp:", 4) && streams->family[slot] == 2) {
+  if (!streams->datagram[slot] && !strncmp(op, "tcp:", 4) &&
+      streams->family[slot] == 2) {
     return tcp_stream_request(r, fd, req, op + 4);
   }
   if (!strcmp(op, "close")) {
     streams->fd[slot] = 0;
     streams->family[slot] = 0;
+    streams->datagram[slot] = 0;
     if (close(fd)) {
       return stream_error(r, errno, op);
     }
@@ -122,9 +128,23 @@ static ZxValue stream_request(ZxRuntime *r, ProcessStreams *streams, ZxValue req
     return result;
   }
   ZxValue data = zx_get(r, req, file_key(r, "data"));
+  if (streams->datagram[slot]) {
+    struct sockaddr_in peer;
+    if (strcmp(op, "udp:sendto")) {
+      return stream_error(r, EOPNOTSUPP, op);
+    }
+    if (!ipv4_peer(r, req, &peer) || data.type != ZX_STRING || !zx_byte_view(r, data)) {
+      return stream_error(r, EINVAL, op);
+    }
+    if (data.heap->length > 65507) {
+      return stream_error(r, EMSGSIZE, op);
+    }
+    ssize_t n = sendto(fd, zx_byte_view(r, data), data.heap->length, 0,
+                       (struct sockaddr *)&peer, sizeof peer);
+    return n < 0 ? stream_error(r, errno, op) : file_reply(r, "value", zx_number(n));
+  }
   if (!strcmp(op, "write")) {
-    if (data.type != ZX_STRING || !zx_byte_view(r, data) ||
-        data.heap->length > 65536) {
+    if (data.type != ZX_STRING || !zx_byte_view(r, data) || data.heap->length > 65536) {
       return stream_error(r, EINVAL, op);
     }
     ssize_t n = send(fd, zx_byte_view(r, data), data.heap->length, MSG_NOSIGNAL);
@@ -132,8 +152,8 @@ static ZxValue stream_request(ZxRuntime *r, ProcessStreams *streams, ZxValue req
   }
   if (!strcmp(op, "connect") && streams->family[slot] == 1) {
     struct sockaddr_un addr = {.sun_family = AF_UNIX};
-    if (data.type != ZX_STRING || !zx_byte_view(r, data) ||
-        !data.heap->length || data.heap->length > sizeof addr.sun_path) {
+    if (data.type != ZX_STRING || !zx_byte_view(r, data) || !data.heap->length ||
+        data.heap->length > sizeof addr.sun_path) {
       return stream_error(r, EINVAL, op);
     }
     memcpy(addr.sun_path, zx_byte_view(r, data), data.heap->length);
