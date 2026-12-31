@@ -2,7 +2,7 @@
 
 ## Unreleased
 - Read Linux directory records and resume enumeration at full-width directory offsets.
-- Keep sandboxed file saves atomic, remove only empty directories on request and preserve nanosecond file times.
+- Keep sandboxed metadata reads and atomic saves compatible with Linux syscall filters, preserving nanosecond file times.
 - Linux programs can map size-sealed stream memory and share updates across fork after closing the handle.
 - Linux x86-64 renderers can restrict themselves with Landlock, seccomp and isolated user and network namespaces.
 - Single-threaded Linux programs can fork and wait for their own children.

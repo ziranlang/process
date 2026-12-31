@@ -14,6 +14,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#if defined(__linux__) && !defined(__ANDROID__)
+#include <sys/syscall.h>
+#endif
 #include <sys/vfs.h>
 #include <unistd.h>
 
@@ -325,9 +328,20 @@ static ZxValue file_stats(ZxRuntime *r, struct stat info) {
   return file_reply(r, "value", result);
 }
 
+/* Linux x86-64 seccomp filters can permit stat and fstat separately from
+ * newfstatat. Use the requested syscall on this matching kernel stat ABI. */
+static int file_metadata(int fd, const char *path, struct stat *info) {
+#if defined(__linux__) && defined(__x86_64__) && defined(__LP64__) && defined(SYS_stat) && \
+    defined(SYS_fstat) && !defined(__ANDROID__)
+  return (int)(path ? syscall(SYS_stat, path, info) : syscall(SYS_fstat, fd, info));
+#else
+  return path ? stat(path, info) : fstat(fd, info);
+#endif
+}
+
 static ZxValue file_status(ZxRuntime *r, const char *path, int follow) {
   struct stat info;
-  if (follow ? stat(path, &info) : lstat(path, &info)) {
+  if (follow ? file_metadata(-1, path, &info) : lstat(path, &info)) {
     return file_error(r, errno, follow ? "stat" : "lstat", path, NULL);
   }
   return file_stats(r, info);
@@ -427,8 +441,8 @@ static ZxValue file_descriptor_io(ZxRuntime *r, ZxValue request, const char *cal
   }
   if (!strcmp(call, "fstat")) {
     struct stat info;
-    return fstat(fd, &info) ? file_error(r, errno, call, NULL, NULL)
-                            : file_stats(r, info);
+    return file_metadata(fd, NULL, &info) ? file_error(r, errno, call, NULL, NULL)
+                                          : file_stats(r, info);
   }
   int reading = !strcmp(call, "read");
   if (!reading && strcmp(call, "write")) {

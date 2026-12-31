@@ -3,10 +3,6 @@
 
 /* A directory cookie is opaque and may be wider than the mantissa of a ZX
  * number. Keep it in two 32-bit words, including on round trips to SEEK_SET. */
-#if defined(__linux__) && !defined(__ANDROID__)
-#include <sys/syscall.h>
-#endif
-
 static ZxValue file_directory(ZxRuntime *r, ZxValue request, const char *call, int fd) {
 #if defined(__linux__) && !defined(__ANDROID__) && defined(SYS_getdents64) &&          \
     __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
@@ -35,7 +31,7 @@ static ZxValue file_directory(ZxRuntime *r, ZxValue request, const char *call, i
     return file_error(r, EINVAL, call, NULL, NULL);
   }
   struct stat info;
-  if (fstat(fd, &info)) {
+  if (file_metadata(fd, NULL, &info)) {
     return file_error(r, errno, call, NULL, NULL);
   }
   if (!S_ISDIR(info.st_mode)) {
