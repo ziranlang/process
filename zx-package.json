@@ -70,6 +70,7 @@
       "spawn-host.h",
       "spawn-pipe.h",
       "descriptor-ops.h",
+      "canonical-host.h",
       "file-host.h",
       "home-host.h",
       "hostname-host.h",
