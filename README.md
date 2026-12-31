@@ -9,6 +9,12 @@ with native consumers. `zx_process_hostname` borrows the node name from the
 caller’s `struct utsname` and returns null on failure. Keeping the raw bytes
 here lets each caller choose its encoding. Web and Windows use their own providers.
 
+For a separate blocking lookup, include `canonical-host.h` with POSIX.1-2008
+interfaces enabled. `zx_process_canonical_names` passes each canonical name
+from `getaddrinfo` to a visitor until it returns nonzero. Copy names before
+returning from the visitor. The function returns the resolver status and frees
+the result list. Reading the kernel node name never triggers a lookup.
+
 `home-host.h` extracts the same provider’s reentrant account lookup. Native
 callers can read the home directory with `zx_process_account_home` or get a
 complete `struct passwd` with `zx_process_account`. Both reuse the provider’s
