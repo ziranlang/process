@@ -15,6 +15,13 @@ from `getaddrinfo` to a visitor until it returns nonzero. Copy names before
 returning from the visitor. The function returns the resolver status and frees
 the result list. Reading the kernel node name never triggers a lookup.
 
+`executable-host.h` shares the regular-file and execute-access checks used by
+`executable()` with native POSIX callers. `zx_process_find_executables` visits
+matches in search order, preserving duplicate and empty PATH entries. Supply a
+working directory for explicit paths and a home directory to expand `~` entries.
+Relative PATH entries use the process working directory. This operation does
+not execute programs or establish trust in a path.
+
 `realpath-host.h` exposes the file service’s POSIX `zx_process_realpath` lookup.
 It preserves native path bytes, follows symbolic links and requires an existing
 path. Free the returned string or read `errno` on failure.

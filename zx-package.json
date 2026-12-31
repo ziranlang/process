@@ -71,6 +71,7 @@
       "spawn-pipe.h",
       "descriptor-ops.h",
       "canonical-host.h",
+      "executable-host.h",
       "file-host.h",
       "home-host.h",
       "hostname-host.h",

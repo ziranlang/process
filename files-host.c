@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #endif
 #include "io-internal.h"
+#include "executable-host.h"
 #include <fcntl.h>
 #include <inttypes.h>
 #include <sys/stat.h>
@@ -370,8 +371,7 @@ static ZxValue executable(ZxRuntime *r, ZxValue self, const ZxValue *args,
                           size_t count) {
   (void)self;
   char *path = io_string(r, args, count, 0, "executable");
-  struct stat info;
-  int ok = !stat(path, &info) && S_ISREG(info.st_mode) && !access(path, X_OK);
+  int ok = zx_process_executable(path);
   free(path);
   return zx_boolean(ok);
 }

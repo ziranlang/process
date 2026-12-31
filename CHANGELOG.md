@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Native POSIX programs can find executable files in PATH order.
 - Native POSIX callers can resolve canonical hostnames and existing filesystem paths.
 - Compare absolute POSIX paths with `relativeLexical` while retaining parent components.
 - Native POSIX callers can read account fields together in one reentrant lookup.
