@@ -9,7 +9,7 @@
 /* Stream indices are scoped to one process service. Neither a poll entry nor
  * an I/O request can name an inherited descriptor or a regular file. */
 typedef struct {
-  int fd[64], family[64],
+  int fd[64], family[64], paired[64],
       datagram[64]; /* fd + 1 so zero-initialized entries are unused. */
 } ProcessStreams;
 
@@ -65,9 +65,12 @@ static ZxValue stream_poll_request(ZxRuntime *r, ProcessStreams *streams, ZxValu
   return file_reply(r, "value", zx_byte_string(r, (const char *)result, 2 * count));
 }
 
+#include "pair-host.h"
+
 static ZxValue stream_request(ZxRuntime *r, ProcessStreams *streams, ZxValue req,
                               const char *op) {
   int slot;
+  if (!strcmp(op, "pair")) return pair_open(r, streams, req);
   int udp = !strcmp(op, "udp:open");
   if (udp || !strcmp(op, "open")) {
     int family, nonblock;
@@ -98,6 +101,10 @@ static ZxValue stream_request(ZxRuntime *r, ProcessStreams *streams, ZxValue req
     return stream_error(r, EBADF, op);
   }
   int fd = streams->fd[slot] - 1;
+  if (!strcmp(op, "sendmsg") || !strcmp(op, "recvmsg")) {
+    if (!streams->paired[slot]) return stream_error(r, ENOTSOCK, op);
+    return pair_message(r, fd, req, op);
+  }
   if (!streams->datagram[slot] && !strncmp(op, "tcp:", 4) &&
       streams->family[slot] == 2) {
     return tcp_stream_request(r, fd, req, op + 4);
@@ -105,6 +112,7 @@ static ZxValue stream_request(ZxRuntime *r, ProcessStreams *streams, ZxValue req
   if (!strcmp(op, "close")) {
     streams->fd[slot] = 0;
     streams->family[slot] = 0;
+    streams->paired[slot] = 0;
     streams->datagram[slot] = 0;
     if (close(fd)) {
       return stream_error(r, errno, op);

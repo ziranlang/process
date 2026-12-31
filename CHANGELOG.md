@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Exchange bounded messages on private Linux Unix-domain stream and sequenced-packet pairs.
 - Create anonymous Linux memory files through the process file service.
 - Browser programs can use process file operations on the WebAssembly filesystem.
 - ZX C99 and TypeScript callers share asynchronous child capture, spawn and poll. Pipe writes accept Uint8Array data and byte strings.
