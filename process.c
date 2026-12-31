@@ -23,6 +23,24 @@
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+#include "file-host.h"
+#include "platform/web/service.h"
+
+/* Keep paths and byte buffers in the same filesystem as the Wasm program.
+ * The embedding page still supplies arguments, environment and exit status. */
+static ZxValue page_process(ZxRuntime *r, void *state, ZxValue request) {
+  (void)state;
+  if (request.type == ZX_OBJECT) {
+    ZxValue file = zx_get(r, request, zx_utf8(r, "file"));
+    if (file.type == ZX_STRING) {
+      char *operation = zx_to_utf8(r, file);
+      ZxValue reply = process_file(r, request, operation);
+      free(operation);
+      return reply;
+    }
+  }
+  return zx_web_forward_value_service(zx_utf8(r, "process"), request);
+}
 
 extern const char zx_app_root[];
 
@@ -545,6 +563,7 @@ void zx_process_register(ZxRuntime *r, void *host) {
   zx_process_files_register(r);
   zx_process_capture_register(r);
 #ifdef __EMSCRIPTEN__
+  zx_web_register_value_service("process", page_process, NULL, NULL);
   /* Relative paths start in the folder of the bundled files. A build without
      files has no such folder and keeps the root directory. */
   if (zx_app_root[0] && chdir(zx_app_root) && errno != ENOENT) {
