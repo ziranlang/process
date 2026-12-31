@@ -9,6 +9,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <math.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -41,7 +42,8 @@ static const char *file_error_name(int number) {
                {ENOMEM, "ENOMEM"},   {ENOSPC, "ENOSPC"},
                {ENOTDIR, "ENOTDIR"}, {ENOTEMPTY, "ENOTEMPTY"},
                {EPERM, "EPERM"},     {EROFS, "EROFS"},
-               {EXDEV, "EXDEV"}};
+               {EXDEV, "EXDEV"},     {EFBIG, "EFBIG"},
+               {EOVERFLOW, "EOVERFLOW"}};
 
   for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
     if (names[i].number == number) {
@@ -377,6 +379,32 @@ static ZxValue file_descriptor(ZxRuntime *r, ZxValue request, const char *call) 
   if (!strcmp(call, "close") || !strcmp(call, "fsync")) {
     int error = !strcmp(call, "close") ? close(fd) : fsync(fd);
     return error ? file_error(r, errno, call, NULL, NULL) : file_done(r);
+  }
+  if (!strcmp(call, "ftruncate")) {
+    double length = file_number(r, request, "length", -1);
+    if (!(length >= 0 && length == floor(length))) {
+      return file_error(r, EINVAL, call, NULL, NULL);
+    }
+    if (length > 9007199254740991.0 || (sizeof(off_t) == 4 && length > INT32_MAX)) {
+      return file_error(r, EOVERFLOW, call, NULL, NULL);
+    }
+    int status;
+    do {
+      status = ftruncate(fd, (off_t)length);
+    } while (status < 0 && errno == EINTR);
+    return status ? file_error(r, errno, call, NULL, NULL) : file_done(r);
+  }
+  /* Query this open file description without moving it. Other appenders can
+     change the file size independently of this writer's last offset. */
+  if (!strcmp(call, "tell")) {
+    off_t pos = lseek(fd, 0, SEEK_CUR);
+    if (pos < 0) {
+      return file_error(r, errno, call, NULL, NULL);
+    }
+    if ((double)pos > 9007199254740991.0) {
+      return file_error(r, EOVERFLOW, call, NULL, NULL);
+    }
+    return file_reply(r, "value", zx_number((double)pos));
   }
   if (!strcmp(call, "fstat")) {
     struct stat info;

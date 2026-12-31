@@ -55,6 +55,27 @@ int main(void) {
   raw = call(r, request, "read", 0);
   assert(zx_byte_view(r, raw) && !raw.heap->length);
   assert(!unlink("alias"));
+  /* A second open description grows the file before the first writer asks
+     for its position. Its answer must remain independent of the file size. */
+  int first = open("append", O_RDWR | O_CREAT | O_EXCL | O_APPEND, 0600);
+  int second = open("append", O_WRONLY | O_APPEND);
+  assert(first >= 0 && second >= 0 && !unlink("append"));
+  assert(write(first, "ab", 2) == 2 && write(second, "cd", 2) == 2);
+  request = zx_object(r, NULL, NULL, 0);
+  zx_set(r, request, file_key(r, "fd"), zx_number(first));
+  assert(call(r, request, "fd:tell", 0).number == 2);
+  call(r, request, "fd:ftruncate", EINVAL);
+  zx_set(r, request, file_key(r, "length"), zx_number(1.5));
+  call(r, request, "fd:ftruncate", EINVAL);
+  zx_set(r, request, file_key(r, "length"), zx_number(9007199254740992.0));
+  call(r, request, "fd:ftruncate", EOVERFLOW);
+  assert(lseek(second, 0, SEEK_END) == 4);
+  zx_set(r, request, file_key(r, "length"), zx_number(1));
+  call(r, request, "fd:ftruncate", 0);
+  assert(call(r, request, "fd:tell", 0).number == 2);
+  assert(lseek(second, 0, SEEK_END) == 1);
+  assert(!close(first) && !close(second));
+  call(r, request, "fd:ftruncate", EBADF);
   zx_dispose(r);
   return 0;
 }

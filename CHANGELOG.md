@@ -10,7 +10,7 @@
 - Spawn Linux children with file actions, attributes and pipes, poll pidfds and pipes, signal owned children and groups, wait for children and read resource usage, exit, signal, stop and continuation status from C.
 - Inspect the execution platform, CPU affinity and managed heap size (including browser pages with heap measurements) and request collection from portable programs.
 - Open files beneath directory handles, raise debugger traps, create pipes and launch children with explicit argument and environment vectors on Linux.
-- Use file links, ownership, timestamps and truncation through the process service.
+- Use file links, ownership, timestamps, descriptor offsets and path or descriptor truncation through the process service.
 - Query process identity, environment and working directory from portable C programs.
 - Read standard input and write byte arrays to standard output and error with typed stream functions.
 - Native commands can resolve symbolic links and read or write binary files as ZX byte strings.
