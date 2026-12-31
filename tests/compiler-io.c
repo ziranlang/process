@@ -76,6 +76,21 @@ int main(void) {
   assert(lseek(second, 0, SEEK_END) == 1);
   assert(!close(first) && !close(second));
   call(r, request, "fd:ftruncate", EBADF);
+#if defined(SYS_memfd_create)
+  request = zx_object(r, NULL, NULL, 0);
+  call(r, request, "memfd_create", EINVAL);
+  zx_set(r, request, file_key(r, "name"), file_key(r, "private-buffer"));
+  zx_set(r, request, file_key(r, "flags"), zx_number(4));
+  call(r, request, "memfd_create", EINVAL);
+  zx_set(r, request, file_key(r, "flags"), zx_number(0));
+  int memory = (int)call(r, request, "memfd_create", 0).number;
+  assert(memory >= 0 && (fcntl(memory, F_GETFD) & FD_CLOEXEC));
+  zx_set(r, request, file_key(r, "fd"), zx_number(memory));
+  zx_set(r, request, file_key(r, "length"), zx_number(4096));
+  call(r, request, "fd:ftruncate", 0);
+  assert(lseek(memory, 0, SEEK_END) == 4096);
+  call(r, request, "fd:close", 0);
+#endif
   zx_dispose(r);
   return 0;
 }

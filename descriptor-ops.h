@@ -25,6 +25,23 @@ static int process_open_beneath(int fd, const char *name) {
 #endif
 }
 
+/* Anonymous shared storage only. Do not accept huge-page or executable
+ * options, and keep the provider's descriptor private across exec. */
+static int process_memfd(const char *name, unsigned flags) {
+#if defined(SYS_memfd_create)
+  if (flags & ~3U) {
+    errno = EINVAL;
+    return -1;
+  }
+  return (int)syscall(SYS_memfd_create, name, flags | 1U);
+#else
+  (void)name;
+  (void)flags;
+  errno = ENOSYS;
+  return -1;
+#endif
+}
+
 static int process_pipe(int ends[2]) {
 #if defined(SYS_pipe2)
   return (int)syscall(SYS_pipe2, ends, O_CLOEXEC);

@@ -498,6 +498,19 @@ static ZxValue process_file(ZxRuntime *r, ZxValue request, const char *operation
   if (!strncmp(operation, "fd:", 3)) {
     return file_descriptor(r, request, operation + 3);
   }
+  if (!strcmp(operation, "memfd_create")) {
+    double flags = file_number(r, request, "flags", 0);
+    char *name = file_text(r, request, "name");
+    if (!name || !(flags >= 0 && flags <= 3 && flags == floor(flags))) {
+      free(name);
+      return file_error(r, EINVAL, operation, NULL, NULL);
+    }
+    int fd = process_memfd(name, (unsigned)flags);
+    int error = errno;
+    free(name);
+    return fd < 0 ? file_error(r, error, operation, NULL, NULL)
+                  : file_reply(r, "value", zx_number(fd));
+  }
   if (!strcmp(operation, "pipe")) {
     int fds[2];
     if (process_pipe(fds)) {
