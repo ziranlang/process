@@ -26,7 +26,10 @@ static ZxValue pair_open(ZxRuntime *r, ProcessStreams *streams, ZxValue req) {
   return file_reply(r, "value", zx_array(r, result, 2));
 }
 
-static ZxValue pair_message(ZxRuntime *r, int fd, ZxValue req, const char *op) {
+/* The attachment has already been resolved from the service-owned table.
+ * Incoming rights are discarded by Linux (no control buffer). Voyager closes
+ * keymap descriptors without reading them, so none need to enter the guest. */
+static ZxValue stream_message(ZxRuntime *r, int fd, ZxValue req, const char *op, int attached) {
   int flags, length;
   if (stream_integer(r, req, "flags", 0, MSG_DONTWAIT, &flags) ||
       (flags && flags != MSG_DONTWAIT)) return stream_error(r, EINVAL, op);
@@ -38,6 +41,17 @@ static ZxValue pair_message(ZxRuntime *r, int fd, ZxValue req, const char *op) {
       return stream_error(r, EINVAL, op);
     vec.iov_base = (void *)zx_byte_view(r, data);
     vec.iov_len = data.heap->length;
+    union { struct cmsghdr align; unsigned char bytes[CMSG_SPACE(sizeof(int))]; } control = {0};
+    if (attached >= 0) {
+      if (!vec.iov_len) return stream_error(r, EINVAL, op);
+      msg.msg_control = control.bytes;
+      msg.msg_controllen = sizeof control.bytes;
+      struct cmsghdr *header = CMSG_FIRSTHDR(&msg);
+      header->cmsg_level = SOL_SOCKET;
+      header->cmsg_type = SCM_RIGHTS;
+      header->cmsg_len = CMSG_LEN(sizeof(int));
+      memcpy(CMSG_DATA(header), &attached, sizeof attached);
+    }
     ssize_t n = sendmsg(fd, &msg, flags | MSG_NOSIGNAL);
     return n < 0 ? stream_error(r, errno, op) : file_reply(r, "value", zx_number(n));
   }
@@ -49,7 +63,7 @@ static ZxValue pair_message(ZxRuntime *r, int fd, ZxValue req, const char *op) {
   vec.iov_len = (size_t)length;
   ssize_t n = recvmsg(fd, &msg, flags);
   int error = errno;
-  buf[0] = (char)(msg.msg_flags & MSG_TRUNC);
+  buf[0] = (char)(msg.msg_flags & (MSG_TRUNC | MSG_CTRUNC));
   ZxValue result = n < 0 ? stream_error(r, error, op)
                          : file_reply(r, "value", zx_byte_string(r, buf, (size_t)n + 1));
   free(buf);

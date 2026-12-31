@@ -5,15 +5,19 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include "tcp-stream-host.h"
+#include "stream-memory-host.h"
 
 /* Stream indices are scoped to one process service. Neither a poll entry nor
  * an I/O request can name an inherited descriptor or a regular file. */
 typedef struct {
+  StreamMemory *memory;
+  unsigned serial;
   int fd[64], family[64], paired[64],
       datagram[64]; /* fd + 1 so zero-initialized entries are unused. */
 } ProcessStreams;
 
 static void process_streams_close(ProcessStreams *streams) {
+  stream_memory_close(streams->memory);
   for (unsigned i = 0; i < 64; i++) {
     if (streams->fd[i]) {
       close(streams->fd[i] - 1);
@@ -70,6 +74,8 @@ static ZxValue stream_poll_request(ZxRuntime *r, ProcessStreams *streams, ZxValu
 static ZxValue stream_request(ZxRuntime *r, ProcessStreams *streams, ZxValue req,
                               const char *op) {
   int slot;
+  if (!strcmp(op, "memory"))
+    return stream_memory_open(r, &streams->memory, &streams->serial, req);
   if (!strcmp(op, "pair")) return pair_open(r, streams, req);
   int udp = !strcmp(op, "udp:open");
   if (udp || !strcmp(op, "open")) {
@@ -102,8 +108,19 @@ static ZxValue stream_request(ZxRuntime *r, ProcessStreams *streams, ZxValue req
   }
   int fd = streams->fd[slot] - 1;
   if (!strcmp(op, "sendmsg") || !strcmp(op, "recvmsg")) {
-    if (!streams->paired[slot]) return stream_error(r, ENOTSOCK, op);
-    return pair_message(r, fd, req, op);
+    if (!streams->paired[slot] && streams->family[slot] != 1)
+      return stream_error(r, ENOTSOCK, op);
+    int attached = -1;
+    ZxValue memory = zx_get(r, req, file_key(r, "memory"));
+    if (memory.type != ZX_VOID) {
+      if (streams->paired[slot] || strcmp(op, "sendmsg") || memory.type != ZX_NUMBER)
+        return stream_error(r, EINVAL, op);
+      for (StreamMemory *file = streams->memory; file; file = file->next) {
+        if (memory.number == file->id) { attached = file->fd; break; }
+      }
+      if (attached < 0) return stream_error(r, EBADF, op);
+    }
+    return stream_message(r, fd, req, op, attached);
   }
   if (!streams->datagram[slot] && !strncmp(op, "tcp:", 4) &&
       streams->family[slot] == 2) {

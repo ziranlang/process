@@ -3,7 +3,7 @@
 ## Unreleased
 - Listen, connect and poll TCP streams on Linux IPv4 and IPv6 loopback addresses.
 - Exchange bounded messages on private Linux Unix-domain stream and sequenced-packet pairs.
-- Create anonymous Linux memory files through the process file service.
+- Create anonymous Linux memory files and share service-owned buffers over Unix streams.
 - Browser programs can use process file operations on the WebAssembly filesystem.
 - ZX C99 and TypeScript callers share asynchronous child capture, spawn and poll. Pipe writes accept Uint8Array data and byte strings.
 - Native POSIX programs can find executable files in PATH order.

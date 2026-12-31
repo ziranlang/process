@@ -130,6 +130,12 @@ static ZxValue command_call(ZxRuntime *r, void *state, ZxValue request) {
     if (file.type == ZX_STRING) {
       char *operation = zx_to_utf8(r, file);
 #if defined(__linux__) && !defined(__ANDROID__)
+      if (!strncmp(operation, "fd:", 3)) {
+        ProcessCommand *command = state;
+        ZxValue result = stream_memory_io(r, &command->streams.memory, request, operation + 3);
+        free(operation);
+        return result;
+      }
       if (!strncmp(operation, "stream:", 7)) {
         ProcessCommand *command = state;
         ZxValue result = stream_request(r, &command->streams, request, operation + 7);

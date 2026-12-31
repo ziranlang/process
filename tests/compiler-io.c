@@ -1,6 +1,43 @@
 /* Run in a private empty working directory. */
 #include "../file-host.h"
 #include <assert.h>
+#if defined(__linux__) && !defined(__ANDROID__)
+#include "../unix-stream-host.h"
+
+static void check_stream_memory(ZxRuntime *r) {
+  ProcessStreams streams = {0};
+  ZxValue req = zx_object(r, NULL, NULL, 0);
+  zx_set(r, req, file_key(r, "name"), file_key(r, "frame"));
+  zx_set(r, req, file_key(r, "flags"), zx_number(0));
+  zx_set(r, req, file_key(r, "family"), zx_number(1));
+  zx_set(r, req, file_key(r, "nonblock"), zx_number(0));
+  ZxValue reply = stream_request(r, &streams, req, "open");
+  zx_set(r, req, file_key(r, "handle"), zx_get(r, reply, file_key(r, "value")));
+  reply = stream_request(r, &streams, req, "memory");
+  ZxValue id = zx_get(r, reply, file_key(r, "value"));
+  assert(id.type == ZX_NUMBER && id.number >= STREAM_MEMORY_BASE);
+  int raw = streams.memory->fd;
+  zx_set(r, req, file_key(r, "fd"), zx_number(raw));
+  reply = stream_memory_io(r, &streams.memory, req, "close");
+  assert(zx_get(r, reply, file_key(r, "error")).type == ZX_OBJECT);
+  assert(fcntl(raw, F_GETFD) == FD_CLOEXEC);
+  zx_set(r, req, file_key(r, "fd"), id);
+  stream_memory_io(r, &streams.memory, req, "close");
+  assert(!streams.memory && fcntl(raw, F_GETFD) == -1 && errno == EBADF);
+  stream_request(r, &streams, req, "memory");
+  assert(streams.memory && streams.memory->id != id.number);
+  double invalid[] = {0, 1, streams.memory->fd, id.number, id.number + 0.5};
+  for (unsigned i = 0; i < sizeof invalid / sizeof *invalid; ++i) {
+    zx_set(r, req, file_key(r, "memory"), zx_number(invalid[i]));
+    reply = stream_request(r, &streams, req, "sendmsg");
+    ZxValue error = zx_get(r, reply, file_key(r, "error"));
+    assert(error.type == ZX_OBJECT && zx_get(r, error, file_key(r, "errno")).number == -EBADF);
+  }
+  raw = streams.memory->fd;
+  process_streams_close(&streams);
+  assert(fcntl(raw, F_GETFD) == -1 && errno == EBADF);
+}
+#endif
 
 static ZxValue call(ZxRuntime *r, ZxValue request, const char *op, int error) {
   ZxValue reply = process_file(r, request, op);
@@ -90,6 +127,9 @@ int main(void) {
   call(r, request, "fd:ftruncate", 0);
   assert(lseek(memory, 0, SEEK_END) == 4096);
   call(r, request, "fd:close", 0);
+#endif
+#if defined(__linux__) && !defined(__ANDROID__)
+  check_stream_memory(r);
 #endif
   zx_dispose(r);
   return 0;

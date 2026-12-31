@@ -370,12 +370,7 @@ static ZxValue file_open(ZxRuntime *r, ZxValue request, const char *path) {
 }
 
 /* Positioned operations leave the descriptor's current offset untouched. */
-static ZxValue file_descriptor(ZxRuntime *r, ZxValue request, const char *call) {
-  double number = file_number(r, request, "fd", -1);
-  if (!(number >= 0 && number <= INT_MAX && number == floor(number))) {
-    return file_error(r, EBADF, call, NULL, NULL);
-  }
-  int fd = (int)number;
+static ZxValue file_descriptor_io(ZxRuntime *r, ZxValue request, const char *call, int fd) {
   if (!strcmp(call, "close") || !strcmp(call, "fsync")) {
     int error = !strcmp(call, "close") ? close(fd) : fsync(fd);
     return error ? file_error(r, errno, call, NULL, NULL) : file_done(r);
@@ -458,6 +453,14 @@ static ZxValue file_descriptor(ZxRuntime *r, ZxValue request, const char *call) 
                                  : zx_number((double)n));
   free(output);
   return result;
+}
+
+static ZxValue file_descriptor(ZxRuntime *r, ZxValue request, const char *call) {
+  double number = file_number(r, request, "fd", -1);
+  if (!(number >= 0 && number <= INT_MAX && number == floor(number))) {
+    return file_error(r, EBADF, call, NULL, NULL);
+  }
+  return file_descriptor_io(r, request, call, (int)number);
 }
 
 /* Entry names in directory order with each entry's type: file, directory,
