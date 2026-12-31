@@ -7,6 +7,19 @@
 #include "hostname-host.h"
 #if defined(__linux__) && !defined(__ANDROID__)
 #include "child-host.h"
+#include "unix-stream-host.h"
+
+typedef struct {
+  ProcessChildren *children;
+  ProcessStreams streams;
+} ProcessCommand;
+
+static void process_command_close(void *data) {
+  ProcessCommand *command = data;
+  process_streams_close(&command->streams);
+  process_children_close(command->children);
+  free(command);
+}
 #endif
 #include "services.h"
 #include <math.h>
@@ -105,7 +118,7 @@ static ZxValue command_call(ZxRuntime *r, void *state, ZxValue request) {
     if (child.type == ZX_STRING) {
       char *operation = zx_to_utf8(r, child);
 #if defined(__linux__) && !defined(__ANDROID__)
-      ZxValue result = child_request(r, state, request, operation);
+      ZxValue result = child_request(r, ((ProcessCommand *)state)->children, request, operation);
 #else
       ZxValue error = zx_number(ENOSYS);
       ZxValue result = zx_array(r, &error, 1);
@@ -116,6 +129,14 @@ static ZxValue command_call(ZxRuntime *r, void *state, ZxValue request) {
     ZxValue file = zx_get(r, request, zx_utf8(r, "file"));
     if (file.type == ZX_STRING) {
       char *operation = zx_to_utf8(r, file);
+#if defined(__linux__) && !defined(__ANDROID__)
+      if (!strncmp(operation, "stream:", 7)) {
+        ProcessCommand *command = state;
+        ZxValue result = stream_request(r, &command->streams, request, operation + 7);
+        free(operation);
+        return result;
+      }
+#endif
       ZxValue result = process_file(r, request, operation);
       free(operation);
       return result;
@@ -139,12 +160,12 @@ static ZxValue command_call(ZxRuntime *r, void *state, ZxValue request) {
 void zx_process_prepare(ZxRuntime *r, void *platform) {
   (void)platform;
 #if defined(__linux__) && !defined(__ANDROID__)
-  ProcessChildren *children = calloc(1, sizeof *children);
-  if (!children) {
-    zx_error("cannot allocate process child table");
+  ProcessCommand *command = calloc(1, sizeof *command);
+  if (!command || !(command->children = calloc(1, sizeof *command->children))) {
+    free(command);
+    zx_error("cannot allocate process state");
   }
-  zx_register_value_service(r, "process", command_call, children,
-                            process_children_close);
+  zx_register_value_service(r, "process", command_call, command, process_command_close);
 #else
   zx_register_value_service(r, "process", command_call, NULL, NULL);
 #endif
