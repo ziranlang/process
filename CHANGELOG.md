@@ -2,7 +2,7 @@
 
 ## Unreleased
 - Browser programs can use process file operations on the WebAssembly filesystem.
-- ZX C99 and TypeScript callers share asynchronous child capture, spawn and poll.
+- ZX C99 and TypeScript callers share asynchronous child capture, spawn and poll. Pipe writes accept Uint8Array data and byte strings.
 - Native POSIX programs can find executable files in PATH order.
 - Native POSIX callers can resolve canonical hostnames and existing filesystem paths.
 - Compare absolute POSIX paths with `relativeLexical` while retaining parent components.

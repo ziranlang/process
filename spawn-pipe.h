@@ -129,10 +129,18 @@ static int spawn_pipe_call(ZxRuntime *r, ZxValue request, ZxValue *value) {
   if (op == 3 && end) {
     ZxValue data = zx_get(r, request, zx_utf8(r, "data"));
     const char *bytes = zx_byte_view(r, data);
-    if (!bytes) {
-      return EINVAL;
+    size_t length = 0;
+    if (bytes) {
+      /* Images compiled before typed pipe writes use byte strings. */
+      length = data.heap->length;
+    } else {
+      int kind = 0;
+      bytes = zx_numeric_elements(data, &kind, &length);
+      if (kind != ZX_TA_U8 || (length && !bytes)) {
+        return EINVAL;
+      }
     }
-    ssize_t n = spawn_pipe_write(fd, bytes, data.heap->length);
+    ssize_t n = spawn_pipe_write(fd, bytes, length);
     if (n < 0) {
       return errno;
     }
