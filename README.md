@@ -9,6 +9,10 @@ with native consumers. `zx_process_hostname` borrows the node name from the
 caller’s `struct utsname` and returns null on failure. Keeping the raw bytes
 here lets each caller choose its encoding. Web and Windows use their own providers.
 
+`home-host.h` extracts the same provider’s reentrant account lookup. Native
+callers pass a user ID and free the returned storage after reading the path.
+The ZX service still honors `HOME` first and uses the effective user ID.
+
 The `command` entry provides `argv()`, `env(name)` and `finish({status, output})`
 for command-line programs on Linux, Android and the web. Call `finish` as
 the final action. On native hosts it prints the output and exits with the

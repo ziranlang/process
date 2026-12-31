@@ -3,13 +3,13 @@
 #endif
 #include "arguments.h"
 #include "file-host.h"
+#include "home-host.h"
 #include "hostname-host.h"
 #if defined(__linux__) && !defined(__ANDROID__)
 #include "child-host.h"
 #endif
 #include "services.h"
 #include <math.h>
-#include <pwd.h>
 #include <string.h>
 
 extern char **environ;
@@ -73,23 +73,11 @@ static ZxValue process_fact(ZxRuntime *r, const char *name) {
     if (home) {
       return zx_utf8(r, home);
     }
-    struct passwd entry, *record = NULL;
-    size_t capacity = 4096;
-    for (;;) {
-      char *buffer = malloc(capacity);
-      if (!buffer) {
-        return zx_null();
-      }
-      int error = getpwuid_r(geteuid(), &entry, buffer, capacity, &record);
-      ZxValue result = error == 0 && record && record->pw_dir
-                           ? zx_utf8(r, record->pw_dir)
-                           : zx_null();
-      free(buffer);
-      if (error != ERANGE || capacity > SIZE_MAX / 2) {
-        return result;
-      }
-      capacity *= 2;
-    }
+    char *storage;
+    home = zx_process_account_home(geteuid(), &storage);
+    ZxValue result = home ? zx_utf8(r, home) : zx_null();
+    free(storage);
+    return result;
   }
   return zx_null();
 }
