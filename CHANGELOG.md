@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- ZX C99 and TypeScript callers share asynchronous child capture, spawn and poll.
 - Native POSIX programs can find executable files in PATH order.
 - Native POSIX callers can resolve canonical hostnames and existing filesystem paths.
 - Compare absolute POSIX paths with `relativeLexical` while retaining parent components.

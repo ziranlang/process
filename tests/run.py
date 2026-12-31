@@ -26,7 +26,7 @@ image = build / "typed.zx"
 native_only = sys.argv[1:] == ["--native-only"]
 if not native_only:
     subprocess.run([str(SDK / "ziran"), "build", str(MODULE / "tests/typed.ts"), "-o", str(image)], check=True)
-inputs = [MODULE / name for name in ("process.c", "process.ts", "files-host.c", "capture-host.c", "io-internal.h", "tests/focused.c", "tests/typed.ts")]
+inputs = [MODULE / name for name in ("process.c", "process.ts", "children.c", "files-host.c", "capture-host.c", "io-internal.h", "tests/focused.c", "tests/typed.ts")]
 inputs += [SDK / name for name in ("build/ziran-compile", "build/libzx.a")]
 def fingerprint():
     return {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs}

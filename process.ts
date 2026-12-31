@@ -9,11 +9,6 @@ const argvBinding = native("process.argv") as () => string[];
 const exePathBinding = native("process.exePath") as () => string | null;
 const envExactBinding = native("process.env") as (name: string) => string | null;
 const envBinding = native("process.envValue") as (name: string) => string | null;
-const spawnBinding = native("process.spawn") as (
-  path: string,
-  args: string[]
-) => number;
-const pollBinding = native("process.poll") as (pid: number) => number;
 const waitBinding = native("process.wait") as (pid: number) => number;
 const exitBinding = native("process.exit") as (status: number) => void;
 const readInputBinding = native("process.readInput") as (
@@ -55,17 +50,7 @@ export function envExact(name: string): string | null {
   return envExactBinding(name);
 }
 
-/** Replaces the current process image in a forked child; returns the pid,
-    or -1 when the fork failed. The child exits 127 when exec fails. */
-export function spawn(path: string, args: string[]): number {
-  return spawnBinding(path, args);
-}
-
-/** -1 running, -2 already reaped, -3 error, otherwise the exit status
-    (128 plus the signal number when killed). */
-export function poll(pid: number): number {
-  return pollBinding(pid);
-}
+export { spawn, poll, runCapture } from "./children.c";
 
 /** Like poll, but blocks until the child exits. */
 export function wait(pid: number): number {
@@ -232,30 +217,3 @@ export interface Capture {
  * close/cancel kill the process group and reap its direct child; both idempotent. */
 export const startCapture: (argv: string[], options: CaptureOptions) => Capture =
   native("process.startCapture");
-
-export async function runCapture(
-  argv: string[],
-  options: CaptureOptions
-): Promise<CaptureResult> {
-  if (options.cancelled?.()) {
-    throw new Error("Process cancelled");
-  }
-  const child = startCapture(argv, options);
-  try {
-    for (;;) {
-      if (options.cancelled?.()) {
-        throw new Error("Process cancelled");
-      }
-      const result = child.poll();
-      if (result) {
-        if (options.cancelled?.()) {
-          throw new Error("Process cancelled");
-        }
-        return result;
-      }
-      await setTimeout(5);
-    }
-  } finally {
-    child.close();
-  }
-}

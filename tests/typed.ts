@@ -12,6 +12,8 @@ import {
   tryFileLock,
   withExclusiveLock,
   createMutex,
+  spawn,
+  poll,
   runCapture
 } from "../process";
 import { setTimeout } from "../timers-promises.c";
@@ -162,6 +164,25 @@ export async function exercise(
     environment: { ZX_PROCESS_TEST: "owned value" },
     unsetEnvironment: ["ZX_PROCESS_REMOVE"]
   };
+  const pid = spawn(executable, ["--nonzero"]);
+  check(pid > 0, "spawn helper");
+  let status = poll(pid);
+  while (status === -1) {
+    await setTimeout(5);
+    status = poll(pid);
+  }
+  check(status === 7 && poll(pid) === -2, "poll and reap once");
+  const cancelled = runCapture(["/does-not-exist"], {
+    ...options,
+    cancelled: () => true
+  });
+  let message = "";
+  try {
+    await cancelled;
+  } catch (error) {
+    message = (error as Error).message;
+  }
+  check(message === "Process cancelled", "reject before starting child");
   const result = await runCapture(
     [executable, "--echo", "", "a\n;b", "unicode-😀"],
     options

@@ -279,6 +279,11 @@ changes; they do not lock the source against writers.
 
 ## Bounded child capture
 
+`ziran/process/children.c` exports `runCapture`, `spawn` and `poll` directly
+for ZX callers. `process.ts` reexports the same functions. The C99 module
+uses ZX delays and the existing host child table and capture handles, keeping
+descriptor ownership and process group cleanup in one provider.
+
 `runCapture(argv, options): Promise<CaptureResult>` takes an owned snapshot of
 argument words and the inherited environment. It applies `unsetEnvironment`
 and the string-valued `environment` record before execution. `PATH` lookup

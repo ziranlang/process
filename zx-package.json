@@ -13,6 +13,10 @@
       "source": "async-hooks.c",
       "kind": "library"
     },
+    "children": {
+      "source": "children.c",
+      "kind": "library"
+    },
     "command": {
       "source": "command.ts",
       "kind": "library"
