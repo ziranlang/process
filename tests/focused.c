@@ -303,6 +303,7 @@ static int helper(int argc, char **argv) {
 }
 
 #include "stream-map.h"
+#include "file-paths.h"
 #ifdef __x86_64__
 #include "sandbox.h"
 #endif
@@ -319,6 +320,7 @@ int main(int argc, char **argv) {
   zx_process_register(r, NULL);
   zx_process_prepare(r, NULL);
   check_stream_map();
+  check_file_paths(r, root);
 #ifdef __x86_64__
   check_sandbox(r, root);
 #endif

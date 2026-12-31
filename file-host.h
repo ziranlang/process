@@ -10,6 +10,7 @@
 #include <limits.h>
 #include <math.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -294,16 +295,32 @@ static double file_time(struct timespec time) {
 }
 
 static ZxValue file_stats(ZxRuntime *r, struct stat info) {
-  const char *names[] = {"dev",  "ino",     "mode",   "nlink",   "uid",     "gid",
-                         "size", "blksize", "blocks", "atimeMs", "mtimeMs", "ctimeMs"};
-  double numbers[] = {
-      (double)info.st_dev,     (double)info.st_ino,     (double)info.st_mode,
-      (double)info.st_nlink,   (double)info.st_uid,     (double)info.st_gid,
-      (double)info.st_size,    (double)info.st_blksize, (double)info.st_blocks,
-      file_time(info.st_atim), file_time(info.st_mtim), file_time(info.st_ctim)};
+  const struct {
+    const char *name;
+    double value;
+  } fields[] = {{"dev", (double)info.st_dev},
+                {"ino", (double)info.st_ino},
+                {"mode", (double)info.st_mode},
+                {"nlink", (double)info.st_nlink},
+                {"uid", (double)info.st_uid},
+                {"gid", (double)info.st_gid},
+                {"size", (double)info.st_size},
+                {"blksize", (double)info.st_blksize},
+                {"blocks", (double)info.st_blocks},
+                {"atimeMs", file_time(info.st_atim)},
+                {"mtimeMs", file_time(info.st_mtim)},
+                {"ctimeMs", file_time(info.st_ctim)},
+                {"atimeSec", (double)info.st_atim.tv_sec},
+                {"atimeNs", (double)info.st_atim.tv_nsec},
+                {"mtimeSec", (double)info.st_mtim.tv_sec},
+                {"mtimeNs", (double)info.st_mtim.tv_nsec},
+                {"ctimeSec", (double)info.st_ctim.tv_sec},
+                {"ctimeNs", (double)info.st_ctim.tv_nsec},
+                {"rdev", (double)info.st_rdev}};
+
   ZxValue result = zx_object(r, NULL, NULL, 0);
-  for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
-    zx_set(r, result, file_key(r, names[i]), zx_number(numbers[i]));
+  for (size_t i = 0; i < sizeof fields / sizeof *fields; i++) {
+    zx_set(r, result, file_key(r, fields[i].name), zx_number(fields[i].value));
   }
   return file_reply(r, "value", result);
 }
@@ -567,10 +584,17 @@ static ZxValue process_file(ZxRuntime *r, ZxValue request, const char *operation
       free(path);
       zx_error("rename needs a destination");
     }
-    result = rename(path, to) ? file_error(r, errno, "rename", path, to) : file_done(r);
+    /* The Linux assembly guest uses the *at calls under seccomp. Keep the
+     * same operation in the host, including when the base is AT_FDCWD. */
+    result = renameat(AT_FDCWD, path, AT_FDCWD, to)
+                 ? file_error(r, errno, "rename", path, to)
+                 : file_done(r);
     free(to);
-  } else if (!strcmp(operation, "unlink")) {
-    result = unlink(path) ? file_error(r, errno, "unlink", path, NULL) : file_done(r);
+  } else if (!strcmp(operation, "unlink") || !strcmp(operation, "rmdir")) {
+    int flags = !strcmp(operation, "rmdir") ? AT_REMOVEDIR : 0;
+    result = unlinkat(AT_FDCWD, path, flags)
+                 ? file_error(r, errno, operation, path, NULL)
+                 : file_done(r);
   } else if (!strcmp(operation, "rm")) {
     result = file_remove(r, request, path);
   } else if (!strcmp(operation, "mkdir")) {
@@ -578,8 +602,8 @@ static ZxValue process_file(ZxRuntime *r, ZxValue request, const char *operation
     if (file_flag(r, request, "recursive")) {
       result = file_make_directories(r, path, mode);
     } else {
-      result =
-          mkdir(path, mode) ? file_error(r, errno, "mkdir", path, NULL) : file_done(r);
+      result = mkdirat(AT_FDCWD, path, mode) ? file_error(r, errno, "mkdir", path, NULL)
+                                             : file_done(r);
     }
   } else if (!strcmp(operation, "stat") || !strcmp(operation, "lstat")) {
     result = file_status(r, path, operation[0] == 's');

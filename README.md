@@ -118,6 +118,12 @@ text or a byte array and return the number of bytes written. `openSync` and
 `open` accept string modes such as `r`, `w`, `wx` and `a+` or numeric flags.
 `constants.O_RDWR` and `constants.O_CREAT` come from the command host.
 
+The process file service returns `atimeSec` and `atimeNs`, `mtimeSec` and
+`mtimeNs`, `ctimeSec` and `ctimeNs` alongside the millisecond fields for
+`stat`, `lstat` and `fd:fstat`. Each pair gives whole seconds and a nanosecond
+fraction. The `rmdir` request removes an empty directory only. A regular file
+or symlink remains in place and returns `ENOTDIR`.
+
 A failure is an error with Node's `code`, `errno`, `syscall`, `path` and
 message, such as `ENOENT: no such file or directory, open '/missing'`. The
 promise functions perform the operation when called and settle with its
