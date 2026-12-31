@@ -1,6 +1,7 @@
 #ifndef ZIRAN_PROCESS_FILE_HOST_H
 #define ZIRAN_PROCESS_FILE_HOST_H
 
+#include "realpath-host.h"
 #include "zx/numeric_views.h"
 #include "zx/runtime.h"
 #include <dirent.h>
@@ -505,7 +506,7 @@ static ZxValue process_file(ZxRuntime *r, ZxValue request, const char *operation
     result = file_read(r, path, file_flag(r, request, "byteString"),
                        file_flag(r, request, "regular"));
   } else if (!strcmp(operation, "realpath")) {
-    char *resolved = realpath(path, NULL);
+    char *resolved = zx_process_realpath(path);
     result = resolved ? file_reply(r, "value", zx_utf8(r, resolved))
                       : file_error(r, errno, "realpath", path, NULL);
     free(resolved);

@@ -15,6 +15,10 @@ from `getaddrinfo` to a visitor until it returns nonzero. Copy names before
 returning from the visitor. The function returns the resolver status and frees
 the result list. Reading the kernel node name never triggers a lookup.
 
+`realpath-host.h` exposes the file service’s POSIX `zx_process_realpath` lookup.
+It preserves native path bytes, follows symbolic links and requires an existing
+path. Free the returned string or read `errno` on failure.
+
 `home-host.h` extracts the same provider’s reentrant account lookup. Native
 callers can read the home directory with `zx_process_account_home` or get a
 complete `struct passwd` with `zx_process_account`. Both reuse the provider’s
