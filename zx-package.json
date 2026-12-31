@@ -75,6 +75,7 @@
       "hostname-host.h",
       "io-internal.h",
       "path-host.h",
+      "relative.h",
       "platform-host.h"
     ],
     "native": "native.json"

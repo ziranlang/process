@@ -45,6 +45,19 @@ The browser host uses the command's mounted directory during execution, the
 page hostname and the embedding environment's `HOME`. A missing host value
 raises an error when requested. Absolute paths resolve without a working directory.
 
+`relativeLexical(from, to)` compares absolute POSIX paths without consulting the
+working directory. It ignores redundant slashes and `.` but preserves `..` in the
+target. For example, `/a/b` to `/a/link/../x` yields `../link/../x`. Equal paths
+yield an empty string. It throws for relative inputs or when the first divergent
+base component is `..` and the target still has a component. Use this for display,
+never for access checks. Native callers can pass raw bytes to `relative.h`.
+
+The existing `relative` resolver normalizes parents before comparison. The
+lexical variant follows the absolute POSIX cases of pathdiff 0.2.3 (MIT or
+Apache-2.0). GLib 2.84.0 [GLocalFile](https://github.com/GNOME/glib/blob/2.84.0/gio/glocalfile.c)
+(LGPL-2.1-or-later) canonicalizes inputs. A C99 cursor keeps raw names, needs
+constant scratch space and adds no system dependency. No upstream code was copied.
+
 ## Process and console objects
 
 The `node` entry exports `process`, `console` and the `NodeJS.ErrnoException`

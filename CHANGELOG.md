@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Compare absolute POSIX paths with `relativeLexical` while retaining parent components.
 - Native POSIX callers can read account fields together in one reentrant lookup.
 - Spawn Linux children with file actions, attributes and pipes, poll pidfds and pipes, signal owned children and groups, wait for children and read resource usage, exit, signal, stop and continuation status from C.
 - Inspect the execution platform, CPU affinity and managed heap size (including browser pages with heap measurements) and request collection from portable programs.

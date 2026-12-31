@@ -1,4 +1,6 @@
 #include "facts.h"
+#include "relative.h"
+#include <stdlib.h>
 
 /* POSIX paths are strings, including non-ASCII text and repeated slashes.
    These operations never open a file or follow a symbolic link. */
@@ -162,4 +164,32 @@ zx_value zx_path_relative(zx_value from, zx_value to) {
     zxv_method1(result, "push", zxv_get(right, zxv_number(i)));
   }
   return zxv_method1(result, "join", zxv_string("/"));
+}
+
+zx_value zx_path_lexical(zx_value from, zx_value to) {
+  if (!zxv_is_string(from) || !zxv_is_string(to) ||
+      zxv_find(from, zxv_char(0), 0) >= 0 || zxv_find(to, zxv_char(0), 0) >= 0) {
+    return zxv_throw(zxv_string("Expected POSIX path strings"));
+  }
+  unsigned char *base = (unsigned char *)zxv_utf8(from);
+  unsigned char *target = (unsigned char *)zxv_utf8(to);
+  if (!base || !target) {
+    free(base);
+    free(target);
+    return zxv_throw(zxv_string("Cannot encode path"));
+  }
+  size_t a = strlen((const char *)base), b = strlen((const char *)target);
+  size_t n = zx_path_relative_lexical(base, a, target, b, NULL, 0);
+  unsigned char *out = n < UINT32_MAX ? malloc(n + 1) : NULL;
+  if (out) {
+    zx_path_relative_lexical(base, a, target, b, out, n);
+  }
+  free(base);
+  free(target);
+  if (!out) {
+    return zxv_throw(zxv_string("Cannot construct lexical relative path"));
+  }
+  zx_value result = zxv_string_from_utf8(out, (unsigned)n);
+  free(out);
+  return result;
 }
