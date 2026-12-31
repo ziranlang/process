@@ -10,7 +10,10 @@ caller’s `struct utsname` and returns null on failure. Keeping the raw bytes
 here lets each caller choose its encoding. Web and Windows use their own providers.
 
 `home-host.h` extracts the same provider’s reentrant account lookup. Native
-callers pass a user ID and free the returned storage after reading the path.
+callers can read the home directory with `zx_process_account_home` or get a
+complete `struct passwd` with `zx_process_account`. Both reuse the provider’s
+`getpwuid_r` loop so multiple fields need only one system lookup. Free the
+returned storage after reading the fields. Account records stay on the host.
 The ZX service still honors `HOME` first and uses the effective user ID.
 
 The `command` entry provides `argv()`, `env(name)` and `finish({status, output})`
