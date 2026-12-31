@@ -116,9 +116,11 @@ static ZxValue command_call(ZxRuntime *r, void *state, ZxValue request) {
     }
     ZxValue child = zx_get(r, request, zx_utf8(r, "child"));
     if (child.type == ZX_STRING) {
-      char *operation = zx_to_utf8(r, child);
+      size_t length;
+      char *operation = zx_to_utf8_bytes(r, child, &length);
 #if defined(__linux__) && !defined(__ANDROID__)
-      ZxValue result = child_request(r, ((ProcessCommand *)state)->children, request, operation);
+      ZxValue result = child_request(r, ((ProcessCommand *)state)->children, request,
+                                     strlen(operation) == length ? operation : "");
 #else
       ZxValue error = zx_number(ENOSYS);
       ZxValue result = zx_array(r, &error, 1);
@@ -132,7 +134,8 @@ static ZxValue command_call(ZxRuntime *r, void *state, ZxValue request) {
 #if defined(__linux__) && !defined(__ANDROID__)
       if (!strncmp(operation, "fd:", 3)) {
         ProcessCommand *command = state;
-        ZxValue result = stream_memory_io(r, &command->streams.memory, request, operation + 3);
+        ZxValue result =
+            stream_memory_io(r, &command->streams.memory, request, operation + 3);
         free(operation);
         return result;
       }

@@ -7,11 +7,44 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <pthread.h>
 #include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+
+void zx_process_prepare(ZxRuntime *, void *);
+
+static int service_fork(ZxRuntime *r, int error) {
+  ZxValue key = zx_utf8(r, "child"), op = zx_utf8(r, "fork");
+  ZxValue request = zx_object(r, &key, &op, 1);
+  ZxValue result = r->call_value_service(r, zx_utf8(r, "process"), request);
+  assert(result.type == ZX_ARRAY && result.heap->length == 2);
+  assert(result.heap->items[0].number == error);
+  return (int)result.heap->items[1].number;
+}
+
+static void *hold_thread(void *data) {
+  char byte;
+  assert(read(*(int *)data, &byte, 1) == 0);
+  return NULL;
+}
+
+static void check_fork_rejection(ZxRuntime *r) {
+  struct sigaction ignore = {.sa_handler = SIG_IGN}, saved;
+  assert(!sigaction(SIGCHLD, &ignore, &saved));
+  assert(service_fork(r, ENOTSUP) == 0);
+  assert(!sigaction(SIGCHLD, &saved, NULL));
+  int ends[2];
+  pthread_t thread;
+  assert(!pipe(ends));
+  assert(!pthread_create(&thread, NULL, hold_thread, ends));
+  assert(service_fork(r, ENOTSUP) == 0);
+  close(ends[1]);
+  assert(!pthread_join(thread, NULL));
+  close(ends[0]);
+}
 
 static void check_owned_wait(void) {
   ProcessChildren *owner = calloc(1, sizeof *owner), other = {0};
@@ -248,6 +281,7 @@ static int helper(int argc, char **argv) {
     }
   }
   if (!strcmp(argv[1], "--escape-group")) {
+    alarm(10);
     assert(setpgid(0, getpgid(getppid())) == 0);
     assert(write(1, "ready", 5) == 5);
     for (;;) {
@@ -278,6 +312,7 @@ int main(int argc, char **argv) {
   ZxRuntime runtime = {0};
   ZxRuntime *r = &runtime;
   zx_process_register(r, NULL);
+  zx_process_prepare(r, NULL);
   check_owned_wait();
   pid_t foreign = fork();
   assert(foreign >= 0);
@@ -543,6 +578,20 @@ int main(int argc, char **argv) {
     method(r, child, "poll", 1);
     usleep(1000);
   }
+  int forked = service_fork(r, 0);
+  if (!forked) {
+    method(r, child, "poll", 0);
+    method(r, child, "cancel", 1);
+    zx_dispose(r);
+    _exit(0);
+  }
+  ZxValue wait_keys[] = {zx_utf8(r, "child"), zx_utf8(r, "pid")};
+  ZxValue wait_values[] = {zx_utf8(r, "wait"), zx_number(forked)};
+  ZxValue waited = r->call_value_service(r, zx_utf8(r, "process"),
+                                         zx_object(r, wait_keys, wait_values, 2));
+  assert(waited.heap->length == 2 && !waited.heap->items[0].number &&
+         !waited.heap->items[1].number);
+  assert(waitpid(leader, &status, WNOHANG) == 0);
   method(r, child, "cancel", 1);
   method(r, child, "close", 1);
   assert(waitpid(leader, &status, WNOHANG) < 0 && errno == ECHILD);
@@ -555,10 +604,15 @@ int main(int argc, char **argv) {
   invoke(r, "process.openRegularFile", gc_reader_args, 1, 1);
   assert(fd_count() == original_fds + 1);
   assert(unlink(path) == 0);
+  if (!strcmp(argv[2], "--native-only")) {
+    check_fork_rejection(r);
+  }
   zx_dispose(r);
   assert(fd_count() == original_fds);
-  puts("PASS real files, exact EOF under mutation, link opt-in, FIFO refusal, "
+  puts("PASS Linux fork, capture isolation, real files, exact EOF under mutation, link "
+       "opt-in, FIFO refusal, "
        "cross-process leases, exact ns and descendant cleanup");
+  fflush(stdout);
   if (!strcmp(argv[2], "--native-only")) {
     return 0;
   }
@@ -575,6 +629,7 @@ int main(int argc, char **argv) {
   assert(zx_protected_load(&typed, image_bytes, (size_t)size, message, sizeof message));
   free(image_bytes);
   zx_process_register(&typed, NULL);
+  zx_process_prepare(&typed, NULL);
   zx_initialize(&typed);
   ZxValue result;
   if (typed.program.entry >= 0) {
@@ -609,12 +664,14 @@ int main(int argc, char **argv) {
     free(error);
     return 1;
   }
+  check_fork_rejection(&typed);
   zx_dispose(&typed);
   assert(fcntl(pipe_fds[0], F_GETFD) >= 0);
   close(pipe_fds[0]);
   assert(fd_count() == original_fds);
   assert(waitpid(-1, &status, WNOHANG) < 0 && errno == ECHILD);
-  puts("PASS compiled TypeScript owned bytes, private atomic files, exclusive "
+  puts("PASS saved ZX fork, sibling isolation, wait4, owned bytes, private atomic "
+       "files, exclusive "
        "rename/copy, synchronous mutex, async lease rejection/serialization, owned "
        "argv/env capture, errors/cancellation/deadline");
   return 0;

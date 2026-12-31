@@ -195,6 +195,15 @@ waits scan only tracked children.
 The existing `child: "wait"` consumes the same entries and returns exit codes.
 Capture handles retain exclusive ownership of their children.
 
+On Linux, `{child: "fork"}` resumes the same ZX image in both processes.
+The parent receives `[0, pid]`, the child `[0, 0]`, and a failed request
+returns `[errno, 0]`. Extra fields are rejected. The provider calls libc
+`fork()` only when `/proc/self/status` reports one thread and `SIGCHLD`
+uses the default disposition without `SA_NOCLDWAIT`. Otherwise it returns
+`ENOTSUP`. Only the parent tracks the new PID. The child starts with no
+wait or signal rights over siblings, including through other bindings.
+Closing an inherited capture releases only the local descriptor.
+
 Linux `child: "signal"` accepts a tracked PID or the negative ID of a group
 created at spawn. Reaping the leader revokes group access. The service checks
 parentage with `waitid` and uses pidfds for delivery. A new session allows

@@ -11,7 +11,7 @@
 extern char **environ;
 
 typedef struct {
-  pid_t pid;
+  pid_t pid, owner;
   int descriptor, reaped, closed, code;
   unsigned char *bytes;
   size_t used, limit;
@@ -27,7 +27,7 @@ static double capture_now(void) {
 }
 
 static void capture_stop(ProcessCapture *capture) {
-  if (!capture->reaped && capture->pid > 0) {
+  if (!capture->reaped && capture->pid > 0 && capture->owner == getpid()) {
     /* Kill before reaping the group leader: its PID cannot be recycled yet. */
     kill(-capture->pid, SIGKILL);
     kill(capture->pid, SIGKILL);
@@ -72,6 +72,9 @@ static ZxValue capture_poll(ZxRuntime *r, ZxValue self, const ZxValue *args,
   (void)self;
   ProcessCapture *capture =
       zx_check_userdata(args, count, 0, &capture_class, "capture.poll");
+  if (capture->owner != getpid()) {
+    io_fail(r, "capture.poll", "capture belongs to another process");
+  }
   if (capture->closed) {
     io_fail(r, "capture.poll", "capture is closed");
   }
@@ -479,6 +482,7 @@ static ZxValue capture_start(ZxRuntime *r, ZxValue self, const ZxValue *args,
     goto invalid;
   }
   capture->descriptor = -1;
+  capture->owner = getpid();
   capture->limit = limit;
   capture->deadline = now + milliseconds;
   capture->bytes = malloc(limit + 1);

@@ -6,6 +6,52 @@
 #include "child-signal.h"
 #include <signal.h>
 
+/* The child resumes the VM, so the async-signal-safe subset available after
+ * a multithreaded fork is insufficient. Read the kernel's current count,
+ * including threads outside pthreads. A joined thread no longer counts. */
+static int process_fork(ProcessChildren *children, int *pid) {
+  FILE *status = fopen("/proc/self/status", "re");
+  if (!status) {
+    return ENOTSUP;
+  }
+  char line[256];
+  int threads = 0;
+  while (fgets(line, sizeof line, status)) {
+    if (sscanf(line, "Threads: %d", &threads) == 1) {
+      break;
+    }
+  }
+  fclose(status);
+  if (threads != 1) {
+    return ENOTSUP;
+  }
+  struct sigaction action;
+  if (sigaction(SIGCHLD, NULL, &action)) {
+    return errno;
+  }
+  if (action.sa_handler != SIG_DFL || (action.sa_flags & SA_NOCLDWAIT)) {
+    return ENOTSUP;
+  }
+  ProcessChild *entry = malloc(sizeof *entry);
+  if (!entry) {
+    return ENOMEM;
+  }
+  pid_t child = fork();
+  if (child < 0) {
+    int error = errno;
+    free(entry);
+    return error;
+  }
+  if (child) {
+    process_track(children, entry, child);
+  } else {
+    free(entry);
+    process_children_current(children);
+  }
+  *pid = child;
+  return 0;
+}
+
 static char **child_words(ZxRuntime *r, ZxValue words) {
   if (words.type != ZX_ARRAY) {
     return NULL;
@@ -30,6 +76,13 @@ static char **child_words(ZxRuntime *r, ZxValue words) {
 static ZxValue child_request(ZxRuntime *r, ProcessChildren *children, ZxValue request,
                              const char *operation) {
   int value = 0, error = EINVAL;
+  if (!strcmp(operation, "fork")) {
+    if (request.heap->length == 1) {
+      error = process_fork(children, &value);
+    }
+    ZxValue reply[] = {zx_number(error), zx_number(value)};
+    return zx_array(r, reply, 2);
+  }
   if (!strcmp(operation, "breakpoint")) {
     error = raise(SIGTRAP) ? errno : 0;
   } else if (!strcmp(operation, "signal")) {
@@ -40,8 +93,8 @@ static ZxValue child_request(ZxRuntime *r, ProcessChildren *children, ZxValue re
     }
   } else if (!strcmp(operation, "pidfd_close")) {
     error = child_pidfd_close(r, children, request);
-  } else if (!strncmp(operation, "tcp_", 4) || !strcmp(operation, "pipe") || !strcmp(operation, "pidfd_open") ||
-             !strcmp(operation, "poll")) {
+  } else if (!strncmp(operation, "tcp_", 4) || !strcmp(operation, "pipe") ||
+             !strcmp(operation, "pidfd_open") || !strcmp(operation, "poll")) {
     ZxValue reply[] = {zx_number(0), zx_void()};
     if (!strncmp(operation, "tcp_", 4)) {
       error = inet_request(r, children, request, operation + 4, &reply[1]);

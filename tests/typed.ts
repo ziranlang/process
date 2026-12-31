@@ -1,4 +1,5 @@
 import {
+  exit,
   readRegular,
   openRegularFile,
   readDescriptor,
@@ -16,6 +17,7 @@ import {
   poll,
   runCapture
 } from "../process";
+import { childRequest } from "../system.c";
 import { setTimeout } from "../timers-promises.c";
 
 function check(ok: boolean, message: string): void {
@@ -34,11 +36,49 @@ async function rejects(operation: () => Promise<unknown>): Promise<void> {
   check(failed, "expected rejection");
 }
 
+function checkFork(): void {
+  check(childRequest({ child: "fork\0extra" })[0] === 22, "truncated fork name");
+  const bad = childRequest({ child: "fork", flags: 1 });
+  check(bad[0] === 22 && bad[1] === 0, "unexpected fork flags accepted");
+  const sibling = childRequest({ child: "fork" });
+  check(sibling[0] === 0, "first fork failed");
+  if (sibling[1] === 0) {
+    exit(17);
+  }
+  const child = childRequest({ child: "fork" });
+  check(child[0] === 0, "second fork failed");
+  if (child[1] === 0) {
+    const pid = sibling[1];
+    const handle = childRequest({ child: "pidfd_open", pid, flags: 0 });
+    const signal = childRequest({ child: "signal", target: pid, signal: 0 });
+    const wait = childRequest({ child: "waitpid", pid: -1, options: 1 });
+    exit(handle[0] === 10 && signal[0] === 3 && wait[0] === 10 ? 23 : 1);
+  }
+  const pid = child[1];
+  check(
+    childRequest({ child: "signal", target: pid, signal: 0 })[0] === 0,
+    "fork signal"
+  );
+  const status = childRequest({ child: "wait4", pid, options: 0 });
+  const first = childRequest({ child: "wait", pid: sibling[1] });
+  check(
+    status[0] === 0 && status[1] === pid && status[2] === 23 * 256,
+    "fork isolation"
+  );
+  check(first[0] === 0 && first[1] === 17, "parent lost sibling");
+  check(childRequest({ child: "wait", pid })[0] === 10, "double reap");
+  check(
+    childRequest({ child: "signal", target: pid, signal: 0 })[0] === 3,
+    "stale PID"
+  );
+}
+
 export async function exercise(
   root: string,
   executable: string,
   inputFd: number
 ): Promise<void> {
+  checkFork();
   const input = new Uint8Array([9, 9, 9, 9, 9, 9]);
   const view = input.subarray(1, 5);
   check(readInto(inputFd, view, 1, 2) === 2, "partial descriptor read");

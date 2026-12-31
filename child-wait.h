@@ -18,9 +18,29 @@ typedef struct ProcessChild {
 
 typedef struct {
   ProcessChild *head;
+  pid_t owner;
 } ProcessChildren;
 
+static void process_forget(ProcessChild **link) {
+  ProcessChild *entry = *link;
+  *link = entry->next;
+  free(entry);
+}
+
+/* A fork copies every runtime and binding, including tables other than the
+ * caller's. Discard inherited entries without touching the kernel. */
+static void process_children_current(ProcessChildren *children) {
+  pid_t owner = getpid();
+  if (children->owner != owner) {
+    while (children->head) {
+      process_forget(&children->head);
+    }
+    children->owner = owner;
+  }
+}
+
 static void process_track(ProcessChildren *children, ProcessChild *entry, pid_t pid) {
+  process_children_current(children);
   entry->pid = pid;
   entry->group = PROCESS_INHERITED;
   entry->next = children->head;
@@ -28,6 +48,7 @@ static void process_track(ProcessChildren *children, ProcessChild *entry, pid_t 
 }
 
 static inline ProcessChild *process_owned(ProcessChildren *children, pid_t pid) {
+  process_children_current(children);
   for (ProcessChild *entry = children->head; entry; entry = entry->next) {
     if (entry->pid == pid) {
       return entry;
@@ -36,14 +57,9 @@ static inline ProcessChild *process_owned(ProcessChildren *children, pid_t pid) 
   return NULL;
 }
 
-static void process_forget(ProcessChild **link) {
-  ProcessChild *entry = *link;
-  *link = entry->next;
-  free(entry);
-}
-
 static void process_children_close(void *data) {
   ProcessChildren *children = data;
+  process_children_current(children);
   while (children->head) {
     waitpid(children->head->pid, NULL, WNOHANG);
     process_forget(&children->head);
@@ -55,6 +71,7 @@ static void process_children_close(void *data) {
  * sleeping so a slow sibling cannot hide a completed one. */
 static pid_t process_wait_usage(ProcessChildren *children, pid_t selector, int *status,
                                 int options, struct rusage *usage) {
+  process_children_current(children);
   if (options & ~(WNOHANG | WUNTRACED | WCONTINUED)) {
     errno = EINVAL;
     return -1;
