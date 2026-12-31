@@ -16,6 +16,18 @@ static ZxValue path_request(ZxRuntime *r, const char *op, const char *path, int 
   return zx_get(r, result, zx_utf8(r, "value"));
 }
 
+static void check_directory_error(ZxRuntime *r, int fd, const char *op, double length,
+                                  double hi, int error) {
+  ZxValue keys[] = {zx_utf8(r, "file"), zx_utf8(r, "fd"), zx_utf8(r, "length"),
+                    zx_utf8(r, "lo"), zx_utf8(r, "hi"), zx_utf8(r, "whence")};
+  ZxValue args[] = {zx_utf8(r, op), zx_number(fd), zx_number(length),
+                    zx_number(0), zx_number(hi), zx_number(0)};
+  ZxValue result = r->call_value_service(r, zx_utf8(r, "process"), zx_object(r, keys, args, 6));
+  ZxValue failure = zx_get(r, result, zx_utf8(r, "error"));
+  ZxValue code = zx_get(r, failure, zx_utf8(r, "errno"));
+  assert(code.type == ZX_NUMBER && code.number == -error);
+}
+
 static void check_file_paths(ZxRuntime *r, const char *root) {
   char dir[PATH_MAX], file[PATH_MAX], link[PATH_MAX];
   assert(snprintf(dir, sizeof dir, "%s/clock", root) < (int)sizeof dir);
@@ -37,6 +49,15 @@ static void check_file_paths(ZxRuntime *r, const char *root) {
     ZxValue value = zx_get(r, stats, zx_utf8(r, names[i]));
     assert(value.type == ZX_NUMBER && value.number == fields[i]);
   }
+  int fd = open(file, O_RDONLY);
+  assert(fd >= 0);
+  check_directory_error(r, fd, "fd:getdents64", -1, 0, EINVAL);
+  check_directory_error(r, fd, "fd:getdents64", 10.5, 0, EINVAL);
+  check_directory_error(r, fd, "fd:getdents64", 16385, 0, EINVAL);
+  check_directory_error(r, fd, "fd:getdents64", 16384, 0, ENOTDIR);
+  check_directory_error(r, fd, "fd:dirseek", 0, 0, ENOTDIR);
+  check_directory_error(r, fd, "fd:dirseek", 0, 4294967296.0, EINVAL);
+  assert(close(fd) == 0);
   assert(!symlink(dir, link));
   path_request(r, "rmdir", file, ENOTDIR);
   path_request(r, "rmdir", link, ENOTDIR);

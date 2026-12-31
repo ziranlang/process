@@ -388,8 +388,13 @@ static ZxValue file_open(ZxRuntime *r, ZxValue request, const char *path) {
                 : file_reply(r, "value", zx_number(fd));
 }
 
+#include "directory-host.h"
+
 /* Positioned operations leave the descriptor's current offset untouched. */
 static ZxValue file_descriptor_io(ZxRuntime *r, ZxValue request, const char *call, int fd) {
+  if (!strcmp(call, "getdents64") || !strcmp(call, "dirseek")) {
+    return file_directory(r, request, call, fd);
+  }
   if (!strcmp(call, "close") || !strcmp(call, "fsync")) {
     int error = !strcmp(call, "close") ? close(fd) : fsync(fd);
     return error ? file_error(r, errno, call, NULL, NULL) : file_done(r);

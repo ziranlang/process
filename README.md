@@ -124,6 +124,12 @@ The process file service returns `atimeSec` and `atimeNs`, `mtimeSec` and
 fraction. The `rmdir` request removes an empty directory only. A regular file
 or symlink remains in place and returns `ENOTDIR`.
 
+On little-endian Linux, `fd:getdents64` reads up to 16 KiB of native directory
+records from an open directory. It preserves filename bytes and advances the
+open descriptor. `fd:dirseek` takes `whence` and the two unsigned words `lo`
+and `hi` of a signed offset. The response is `[lo, hi]`, preserving a directory
+cookie even when it exceeds the integer precision of a JavaScript number.
+
 A failure is an error with Node's `code`, `errno`, `syscall`, `path` and
 message, such as `ENOENT: no such file or directory, open '/missing'`. The
 promise functions perform the operation when called and settle with its
