@@ -3,6 +3,7 @@
 #endif
 #include "arguments.h"
 #include "file-host.h"
+#include "hostname-host.h"
 #if defined(__linux__) && !defined(__ANDROID__)
 #include "child-host.h"
 #endif
@@ -10,7 +11,6 @@
 #include <math.h>
 #include <pwd.h>
 #include <string.h>
-#include <sys/utsname.h>
 
 extern char **environ;
 
@@ -65,7 +65,8 @@ static ZxValue process_fact(ZxRuntime *r, const char *name) {
   }
   if (strcmp(name, "hostname") == 0) {
     struct utsname info;
-    return uname(&info) == 0 ? zx_utf8(r, info.nodename) : zx_null();
+    const char *hostname = zx_process_hostname(&info);
+    return hostname ? zx_utf8(r, hostname) : zx_null();
   }
   if (strcmp(name, "homedir") == 0) {
     const char *home = getenv("HOME");

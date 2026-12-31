@@ -71,6 +71,7 @@
       "spawn-pipe.h",
       "descriptor-ops.h",
       "file-host.h",
+      "hostname-host.h",
       "io-internal.h",
       "path-host.h",
       "platform-host.h"
