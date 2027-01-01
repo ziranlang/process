@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Build Linux system call filters from rules about calls and their arguments with `seccomp.filter` or `seccomp.h`.
 - Read Linux directory records and resume enumeration at full-width directory offsets.
 - Keep sandboxed metadata reads and atomic saves compatible with Linux syscall filters, preserving nanosecond file times.
 - Linux programs can map size-sealed stream memory and share updates across fork after closing the handle.

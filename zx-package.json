@@ -5,6 +5,10 @@
   "license": "BSD-3-Clause",
   "description": "Program arguments, environment and child processes.",
   "entries": {
+    "seccomp": {
+      "source": "seccomp.c",
+      "kind": "library"
+    },
     "streams": {
       "source": "streams.c",
       "kind": "library"
@@ -83,6 +87,7 @@
       "path-host.h",
       "realpath-host.h",
       "relative.h",
+      "seccomp.h",
       "platform-host.h"
     ],
     "native": "native.json"

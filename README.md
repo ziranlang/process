@@ -409,11 +409,40 @@ zero on success except for the two operations that return opaque handles.
 - `sandbox:filter` takes `data` containing 1–4096 native Linux `sock_filter`
   instructions as ZX bytes. The kernel verifies the program and installs it
   with flags zero. The caller supplies the complete policy, including arch checks.
+  The `seccomp` entry below writes such programs.
 
 These calls reuse the process service lifetime and file errors and invoke the
 Linux UAPI directly. No policy library or guest syscall dispatcher is involved.
 Close unneeded descriptors before lockdown. Landlock does not revoke existing
 open files, and a filter takes effect before the service returns to its caller.
+
+### System call filters
+
+`seccomp.filter(architecture, rules, matched, otherwise, refuseX32)` turns rules
+into the bytes of a filter program. A rule names the number of a call and up to
+32 tests of its arguments. It applies when all tests hold, and always without
+tests. Actions are `"allow"`, `"kill"` or the errno that the call returns.
+
+```ts
+import { filter } from "ziran/process/seccomp";
+
+// connect(2) fails with EPERM, and socket(2) for anything except AF_UNIX.
+const program = filter(
+  "x86_64",
+  [{ call: 42 }, { call: 41, tests: [{ argument: 0, compare: "!=", value: 1 }] }],
+  1,
+  "allow",
+  true,
+);
+```
+
+Tests compare the lower 32 bits of an argument, or all 64 with `wide`. Calls of
+another architecture kill the process. The x32 calls of x86-64 have numbers of
+their own that rules do not cover; `refuseX32` treats them all as matched. The
+entry only writes numbers, so it works on every target and for every supported
+architecture. C programs include `seccomp.h` and call `ziran_seccomp_build`,
+whose steps have the layout of `struct sock_filter`. `tests/seccomp.c` runs
+random programs and compares their decisions with the rules.
 
 ### Shared stream memory on Linux
 
