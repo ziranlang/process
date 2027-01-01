@@ -25,6 +25,10 @@
       "source": "command.ts",
       "kind": "library"
     },
+    "console": {
+      "source": "console.c",
+      "kind": "library"
+    },
     "folders": {
       "source": "folders.c",
       "kind": "library"

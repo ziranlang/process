@@ -1,14 +1,14 @@
 {
   "register": "zx_process_register",
   "native": {
-    "sources": ["process.c", "files-host.c", "capture-host.c", "folders-host.c"],
+    "sources": ["process.c", "files-host.c", "capture-host.c", "folders-host.c", "console-host.c"],
     "packages": []
   },
   "windows": {"sources": ["windows.c"], "libraries": ["shell32"]},
   "android": {
-    "sources": ["process.c", "files-host.c", "capture-host.c", "folders-host.c"]
+    "sources": ["process.c", "files-host.c", "capture-host.c", "folders-host.c", "console-host.c"]
   },
   "web": {
-    "sources": ["process.c", "files-host.c", "capture-host.c", "folders-host.c"]
+    "sources": ["process.c", "files-host.c", "capture-host.c", "folders-host.c", "console-host.c"]
   }
 }

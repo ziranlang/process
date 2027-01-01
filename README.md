@@ -298,6 +298,24 @@ the destination can already contain the new bytes. Copy fsync covers the file,
 not publication durability of its parent. Snapshot checks detect observed
 changes; they do not lock the source against writers.
 
+## Terminal programs
+
+Import `open`, `close`, `size`, `read` and `write` from `ziran/process/console`
+to draw in the terminal a program was started in. `open(leave)` turns off line
+editing, echo and Ctrl+C, so every key arrives as input. It returns `false` when
+input or output is not a terminal. `close` writes `leave` and restores the
+terminal. That also happens when the program ends without it or is stopped by
+SIGHUP, SIGINT, SIGQUIT or SIGTERM.
+
+`read(milliseconds)` waits for input and returns it as text. It returns `""`
+when nothing came or the window changed, and `null` when the terminal is gone.
+A character that arrives in two parts is returned whole. `size()` returns
+`columns` and `rows`, or `null`. It is tested on Linux; Android uses the same code. In a
+browser `open` returns `false`. Windows has no such provider yet.
+
+Draw and decode keys with `ziran/terminal/tui`. The SDK's
+`examples/terminal-list` uses both.
+
 ## Whole folders
 
 Import `walk`, `copy` and `resolve` from `ziran/process/folders`. They work on

@@ -175,6 +175,7 @@ static ssize_t changing_pread(int fd, void *bytes, size_t length, off_t offset) 
 #define pread changing_pread
 #include "../files-host.c"
 #include "../folders-host.c"
+#include "../console-host.c"
 #undef read
 #undef pread
 #include "../capture-host.c"

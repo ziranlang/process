@@ -562,6 +562,7 @@ void zx_process_register(ZxRuntime *r, void *host) {
   (void)host;
   zx_process_files_register(r);
   zx_process_folders_register(r);
+  zx_process_console_register(r);
   zx_process_capture_register(r);
 #ifdef __EMSCRIPTEN__
   zx_web_register_value_service("process", page_process, NULL, NULL);
