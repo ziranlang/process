@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- List whole folders within limits, copy files, links and folders, and resolve paths whose last parts are missing with `ziran/process/folders` or `folders-host.h`.
 - Build Linux system call filters from rules about calls and their arguments with `seccomp.filter` or `seccomp.h`.
 - Read Linux directory records and resume enumeration at full-width directory offsets.
 - Keep sandboxed metadata reads and atomic saves compatible with Linux syscall filters, preserving nanosecond file times.

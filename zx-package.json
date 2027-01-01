@@ -25,6 +25,10 @@
       "source": "command.ts",
       "kind": "library"
     },
+    "folders": {
+      "source": "folders.c",
+      "kind": "library"
+    },
     "fs": {
       "source": "fs.ts",
       "kind": "library"
@@ -81,6 +85,7 @@
       "canonical-host.h",
       "executable-host.h",
       "file-host.h",
+      "folders-host.h",
       "home-host.h",
       "hostname-host.h",
       "io-internal.h",

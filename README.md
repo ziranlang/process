@@ -298,6 +298,32 @@ the destination can already contain the new bytes. Copy fsync covers the file,
 not publication durability of its parent. Snapshot checks detect observed
 changes; they do not lock the source against writers.
 
+## Whole folders
+
+Import `walk`, `copy` and `resolve` from `ziran/process/folders`. They work on
+Linux, Android and the files of a web program.
+
+```ts
+const { entries, problems, truncated } = walk("src", { depth: 3, skipHidden: true });
+copy("src", "backup/src", { recursive: true });
+```
+
+`walk` lists what is below a folder, a level at a time and by name within each
+folder. Every entry has its `path` and says whether it is a `folder`. Links to
+files, broken links and special files are left out, and `followLinks` enters
+folders behind links, each of them once. `depth` (64), `folders` (10,000) and
+`entries` (100,000) limit the work. `truncated` says that a limit was reached.
+Parts that cannot be read are in `problems`. Only an unusable root throws.
+
+`copy` keeps permissions and copies a link as a link. It merges folders into
+existing ones and leaves out special files. It refuses to copy a file onto itself
+or a folder into itself, also through links. `resolve` resolves the part of a path
+that exists and keeps the rest, so it also works for a path that is yet to be
+created.
+
+Native callers include `folders-host.h`. `zx_process_walk` reports raw path
+bytes to a callback and can be cancelled.
+
 ## Bounded child capture
 
 `ziran/process/children.c` exports `runCapture`, `spawn` and `poll` directly

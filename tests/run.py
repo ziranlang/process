@@ -27,7 +27,7 @@ image = build / "typed.zx"
 native_only = sys.argv[1:] == ["--native-only"]
 if not native_only:
     subprocess.run([str(SDK / "ziran"), "build", str(MODULE / "tests/typed.ts"), "-o", str(image)], check=True)
-inputs = [MODULE / name for name in ("process.c", "command-host.c", "child-host.h", "child-wait.h", "process.ts", "children.c", "files-host.c", "capture-host.c", "io-internal.h", "tests/focused.c", "tests/typed.ts", "file-host.h", "directory-host.h", "tests/file-paths.h", "tests/sandbox.h", "tests/stream-map.h", "stream-map-host.h")]
+inputs = [MODULE / name for name in ("process.c", "command-host.c", "child-host.h", "child-wait.h", "process.ts", "children.c", "files-host.c", "folders-host.c", "folders-host.h", "capture-host.c", "io-internal.h", "tests/focused.c", "tests/typed.ts", "file-host.h", "directory-host.h", "tests/file-paths.h", "tests/sandbox.h", "tests/stream-map.h", "stream-map-host.h")]
 inputs += [SDK / name for name in ("build/ziran-compile", "build/libzx.a")]
 def fingerprint():
     return {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs}
@@ -37,6 +37,11 @@ environment = dict(os.environ, ZX_PROCESS_REMOVE="remove-me")
 with tempfile.TemporaryDirectory(prefix="process-", dir=os.environ.get("TMPDIR")) as root:
     subprocess.run([str(binary), root, "--native-only" if native_only else str(image)], check=True, timeout=15, env=environment)
     assert not any(path.name.startswith(".zx-write-") for path in Path(root).rglob("*")), "staging file leaked"
+    if not native_only:
+        folder = Path(root) / "folders"
+        folder.mkdir()
+        (folder / "up").symlink_to("..")
+        subprocess.run([str(SDK / "ziran"), "run", str(MODULE / "tests/folders.ts"), str(folder)], check=True, timeout=60)
 after = fingerprint()
 (build / 'process-check.json').write_text(json.dumps({'before': before, 'after': after, 'stable': before == after}, indent=2) + '\n')
 print('Toolchain after:', {p: h for p, h in after.items() if str(SDK / 'build') in p}, flush=True)

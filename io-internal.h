@@ -60,5 +60,6 @@ static inline void io_bind(ZxRuntime *r, ZxValue methods, const char *name,
 }
 
 void zx_process_files_register(ZxRuntime *r);
+void zx_process_folders_register(ZxRuntime *r);
 void zx_process_capture_register(ZxRuntime *r);
 #endif
