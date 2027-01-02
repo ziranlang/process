@@ -110,6 +110,22 @@ static ZxValue call(ZxRuntime *r, ZxValue request, const char *op, int error) {
 int main(void) {
   ZxRuntime runtime = {0};
   ZxRuntime *r = &runtime;
+  {
+    int file = open("snapshot", O_CREAT | O_RDWR | O_EXCL, 0600);
+    assert(file >= 0 && write(file, "a\0\xff", 3) == 3);
+    ZxValue req = zx_object(r, NULL, NULL, 0);
+    zx_set(r, req, file_key(r, "position"), zx_number(1));
+    zx_set(r, req, file_key(r, "length"), zx_number(65536));
+    ZxValue reply = file_descriptor_io(r, req, "readBytes", file);
+    ZxValue bytes = zx_get(r, reply, file_key(r, "value"));
+    assert(bytes.type == ZX_STRING && bytes.heap->length == 2);
+    assert(!memcmp(zx_byte_view(r, bytes), "\0\xff", 2) && lseek(file, 0, SEEK_CUR) == 3);
+    zx_set(r, req, file_key(r, "length"), zx_number(65537));
+    reply = file_descriptor_io(r, req, "readBytes", file);
+    assert(zx_get(r, reply, file_key(r, "error")).type == ZX_OBJECT);
+    close(file);
+    assert(!unlink("snapshot"));
+  }
   ZxValue request = zx_object(r, NULL, NULL, 0);
   zx_set(r, request, file_key(r, "path"), file_key(r, "body.zx"));
   call(r, request, "realpath", ENOENT);

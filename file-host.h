@@ -448,7 +448,8 @@ static ZxValue file_descriptor_io(ZxRuntime *r, ZxValue request, const char *cal
     return file_metadata(fd, NULL, &info) ? file_error(r, errno, call, NULL, NULL)
                                           : file_stats(r, info);
   }
-  int reading = !strcmp(call, "read");
+  int binary = !strcmp(call, "readBytes");
+  int reading = binary || !strcmp(call, "read");
   if (!reading && strcmp(call, "write")) {
     return file_error(r, EINVAL, call, NULL, NULL);
   }
@@ -457,6 +458,14 @@ static ZxValue file_descriptor_io(ZxRuntime *r, ZxValue request, const char *cal
   if (!(pos >= -1 && pos <= 9007199254740991.0 && pos == floor(pos) && length >= 0 &&
         length <= UINT_MAX && length == floor(length))) {
     return file_error(r, EINVAL, call, NULL, NULL);
+  }
+  /* File snapshots use bounded, positioned binary reads. Never drain a
+   * stream or change its cursor while initializing a mapping. */
+  if (binary) {
+    struct stat info;
+    if (pos < 0 || length > 65536) return file_error(r, EINVAL, call, NULL, NULL);
+    if (fstat(fd, &info)) return file_error(r, errno, call, NULL, NULL);
+    if (!S_ISREG(info.st_mode)) return file_error(r, ENODEV, call, NULL, NULL);
   }
   size_t count = (size_t)length;
   unsigned char *output = NULL;
@@ -491,7 +500,8 @@ static ZxValue file_descriptor_io(ZxRuntime *r, ZxValue request, const char *cal
   ZxValue result =
       n < 0 ? file_error(r, errno, call, NULL, NULL)
             : file_reply(r, "value",
-                         reading ? zx_numeric_array(r, ZX_TA_U8, output, (size_t)n)
+                         binary ? zx_byte_string(r, (const char *)output, (size_t)n)
+                         : reading ? zx_numeric_array(r, ZX_TA_U8, output, (size_t)n)
                                  : zx_number((double)n));
   free(output);
   return result;
