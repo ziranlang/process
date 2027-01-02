@@ -228,6 +228,12 @@ static ZxValue child_request(ZxRuntime *r, ProcessChildren *children, ZxValue re
     process_free_words(env);
     free(path);
     free(cwd);
+  } else if (!strcmp(operation, "waitid")) {
+    siginfo_t info = {0};
+    error = child_waitid(r, children, request, &info);
+    ZxValue reply[] = {zx_number(error), zx_number(info.si_pid), zx_number(info.si_uid),
+                       zx_number(info.si_code), zx_number(info.si_status)};
+    return zx_array(r, reply, error ? 1 : 5);
   } else if (!strcmp(operation, "wait") || !strcmp(operation, "waitpid") ||
              !strcmp(operation, "wait4")) {
     int usage = !strcmp(operation, "wait4");

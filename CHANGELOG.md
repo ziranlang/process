@@ -9,7 +9,7 @@
 - Keep sandboxed metadata reads and atomic saves compatible with Linux syscall filters, preserving nanosecond file times.
 - Linux programs can map size-sealed stream memory and share updates across fork after closing the handle.
 - Linux x86-64 renderers can restrict themselves with Landlock, seccomp and isolated user and network namespaces.
-- Single-threaded Linux programs can fork and wait for their own children.
+- Linux programs can fork from a single thread and inspect their own children with `waitid`, including by pidfd.
 - Listen, connect and poll TCP streams on Linux IPv4 and IPv6 loopback addresses.
 - Exchange bounded messages on private Linux Unix-domain stream and sequenced-packet pairs.
 - Create anonymous Linux memory files and share service-owned buffers over Unix streams.

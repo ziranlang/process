@@ -203,7 +203,10 @@ and fchdir actions to that table before exec. Its
 failure or `[0, pid, status]` with the raw Linux wait word. A zero PID means
 no event was ready. The `wait4` operation appends the kernel's resource usage
 in `getrusage` field order when a child reports an event. Group and any-child
-waits scan only tracked children.
+waits scan only tracked children. `waitid` takes `type`, `id` and `options`
+and returns `[0, pid, uid, code, status]` or `[errno]`. A PID descriptor
+requires an opaque handle from this service. `WNOWAIT` keeps the child
+available for a subsequent wait.
 The existing `child: "wait"` consumes the same entries and returns exit codes.
 Capture handles retain exclusive ownership of their children.
 

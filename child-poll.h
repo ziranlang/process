@@ -8,6 +8,7 @@
 typedef struct {
   ProcessChildren *owner;
   int fd;
+  pid_t pid;
 } ChildDescriptor;
 
 static void child_descriptor_free(void *data) {
@@ -44,6 +45,7 @@ static int child_pidfd_open(ZxRuntime *r, ProcessChildren *children, ZxValue req
   }
   p->owner = children;
   p->fd = fd;
+  p->pid = pid;
   *handle = zx_userdata(r, &child_pidfd_class, p, zx_void());
   return 0;
 #else
@@ -60,6 +62,76 @@ static int child_pidfd_close(ZxRuntime *r, ProcessChildren *children, ZxValue re
   int fd = p->fd;
   p->fd = -1;
   return close(fd) ? errno : 0;
+}
+
+/* Resolve a pidfd only through the owning service. Never pass guest descriptor
+ * numbers or wildcard selectors to the kernel. */
+static int child_waitid(ZxRuntime *r, ProcessChildren *children, ZxValue request,
+                        siginfo_t *info) {
+  int type, options;
+  double number = file_number(r, request, "id", NAN);
+  if (spawn_integer(r, request, "type", &type) || type < 0 || type > P_PIDFD ||
+      spawn_integer(r, request, "options", &options) ||
+      !(options & (WEXITED | WSTOPPED | WCONTINUED)) ||
+      (options & ~(WEXITED | WSTOPPED | WCONTINUED | WNOHANG | WNOWAIT)) ||
+      (type != P_ALL &&
+       !(number >= 0 && number <= INT_MAX && number == floor(number)))) {
+    return EINVAL;
+  }
+  int id = type == P_ALL ? 0 : (int)number;
+  if (type == P_PID && !id) {
+    return EINVAL;
+  }
+  if (type == P_PGID && !id) {
+    id = getpgrp();
+  }
+  ChildDescriptor *descriptor = NULL;
+  if (type == P_PIDFD) {
+    descriptor =
+        zx_userdata_data(zx_get(r, request, zx_utf8(r, "handle")), &child_pidfd_class);
+    if (!descriptor || descriptor->owner != children || descriptor->fd < 0) {
+      return EBADF;
+    }
+    id = descriptor->pid;
+  }
+  process_children_current(children);
+  for (;;) {
+    int matched = 0;
+    for (ProcessChild **link = &children->head; *link; link = &(*link)->next) {
+      pid_t pid = (*link)->pid;
+      if ((type == P_PGID && getpgid(pid) != id) ||
+          ((type == P_PID || descriptor) && pid != id)) {
+        continue;
+      }
+      int flags = options | (type == P_ALL || type == P_PGID ? WNOHANG : 0);
+      if (waitid(descriptor ? P_PIDFD : P_PID, descriptor ? descriptor->fd : pid, info,
+                 flags)) {
+        if (errno == ECHILD) {
+          continue;
+        }
+        return errno;
+      }
+      matched = 1;
+      if (info->si_pid) {
+        if (!(options & WNOWAIT) &&
+            (info->si_code == CLD_EXITED || info->si_code == CLD_KILLED ||
+             info->si_code == CLD_DUMPED)) {
+          process_forget(link);
+        }
+        return 0;
+      }
+    }
+    if (!matched) {
+      return ECHILD;
+    }
+    if (options & WNOHANG) {
+      return 0;
+    }
+    const struct timespec delay = {0, 1000000};
+    if (nanosleep(&delay, NULL)) {
+      return errno;
+    }
+  }
 }
 
 #include "inet-host.h"
