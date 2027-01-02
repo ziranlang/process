@@ -70,6 +70,7 @@ static ZxValue stream_poll_request(ZxRuntime *r, ProcessStreams *streams, ZxValu
 }
 
 #include "pair-host.h"
+#include "stream-endpoint-host.h"
 
 static ZxValue stream_request(ZxRuntime *r, ProcessStreams *streams, ZxValue req,
                               const char *op) {
@@ -107,6 +108,7 @@ static ZxValue stream_request(ZxRuntime *r, ProcessStreams *streams, ZxValue req
     return stream_error(r, EBADF, op);
   }
   int fd = streams->fd[slot] - 1;
+  if (!strncmp(op, "endpoint:", 9)) return stream_endpoint(r, streams, slot, req, op + 9);
   if (!strcmp(op, "sendmsg") || !strcmp(op, "recvmsg")) {
     if (!streams->paired[slot] && streams->family[slot] != 1)
       return stream_error(r, ENOTSOCK, op);
@@ -121,6 +123,9 @@ static ZxValue stream_request(ZxRuntime *r, ProcessStreams *streams, ZxValue req
       if (attached < 0) return stream_error(r, EBADF, op);
     }
     return stream_message(r, fd, req, op, attached);
+  }
+  if (streams->family[slot] == 2 && (!strcmp(op, "inet:getfl") || !strcmp(op, "inet:setfl"))) {
+    return tcp_stream_request(r, fd, req, op + 5);
   }
   if (!streams->datagram[slot] && !strncmp(op, "tcp:", 4) &&
       streams->family[slot] == 2) {

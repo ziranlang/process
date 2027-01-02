@@ -1,8 +1,64 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE 1
+#endif
 /* Run in a private empty working directory. */
 #include "../file-host.h"
 #include <assert.h>
 #if defined(__linux__) && !defined(__ANDROID__)
 #include "../unix-stream-host.h"
+
+static ZxValue endpoint_call(ZxRuntime *r, ProcessStreams *streams, ZxValue req,
+                             const char *op, int error) {
+  ZxValue reply = stream_request(r, streams, req, op);
+  ZxValue problem = zx_get(r, reply, file_key(r, "error"));
+  if (error) {
+    assert(problem.type == ZX_OBJECT);
+    assert(zx_get(r, problem, file_key(r, "errno")).number == -error);
+  } else {
+    assert(problem.type == ZX_VOID);
+  }
+  return zx_get(r, reply, file_key(r, "value"));
+}
+
+static void check_endpoints(ZxRuntime *r) {
+  ProcessStreams streams = {0};
+  ZxValue req = zx_object(r, NULL, NULL, 0);
+  zx_set(r, req, file_key(r, "family"), zx_number(2));
+  zx_set(r, req, file_key(r, "nonblock"), zx_number(1));
+  zx_set(r, req, file_key(r, "backlog"), zx_number(2));
+  zx_set(r, req, file_key(r, "port"), zx_number(0));
+  for (int udp = 0; udp <= 1; ++udp) {
+    ZxValue id = endpoint_call(r, &streams, req, udp ? "udp:open" : "open", 0);
+    zx_set(r, req, file_key(r, "handle"), id);
+    endpoint_call(r, &streams, req, "endpoint:listen", udp ? EOPNOTSUPP : EACCES);
+    zx_set(r, req, file_key(r, "address"), zx_number(0));
+    endpoint_call(r, &streams, req, "endpoint:bind", EACCES);
+    zx_set(r, req, file_key(r, "address"), zx_number(INADDR_LOOPBACK));
+    endpoint_call(r, &streams, req, "endpoint:bind", 0);
+    ZxValue name = endpoint_call(r, &streams, req, "endpoint:name", 0);
+    assert(name.type == ZX_NUMBER && (uint64_t)name.number >> 16 == INADDR_LOOPBACK);
+    uint16_t port = (uint16_t)(uint64_t)name.number;
+    assert(port);
+    if (udp) continue;
+    endpoint_call(r, &streams, req, "endpoint:listen", 0);
+    endpoint_call(r, &streams, req, "endpoint:accept", EAGAIN);
+    int client = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    struct sockaddr_in addr = {.sin_family = AF_INET, .sin_port = htons(port),
+                               .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    assert(!connect(client, (struct sockaddr *)&addr, sizeof addr));
+    ZxValue accepted = endpoint_call(r, &streams, req, "endpoint:accept", 0);
+    ZxValue handle = zx_get(r, accepted, zx_number(0));
+    assert(handle.type == ZX_NUMBER && handle.number == 1);
+    assert(fcntl(streams.fd[1] - 1, F_GETFD) == FD_CLOEXEC);
+    zx_set(r, req, file_key(r, "handle"), handle);
+    zx_set(r, req, file_key(r, "how"), zx_number(1));
+    endpoint_call(r, &streams, req, "endpoint:shutdown", 0);
+    char byte;
+    assert(read(client, &byte, 1) == 0);
+    close(client);
+  }
+  process_streams_close(&streams);
+}
 
 static void check_stream_memory(ZxRuntime *r) {
   ProcessStreams streams = {0};
@@ -130,6 +186,7 @@ int main(void) {
 #endif
 #if defined(__linux__) && !defined(__ANDROID__)
   check_stream_memory(r);
+  check_endpoints(r);
 #endif
   zx_dispose(r);
   return 0;

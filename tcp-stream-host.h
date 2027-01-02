@@ -30,13 +30,15 @@ static ZxValue tcp_stream_request(ZxRuntime *r, int fd, ZxValue request,
       return file_error(r, EINVAL, op, NULL, NULL);
     }
     result = connect(fd, (struct sockaddr *)&peer, sizeof peer);
-  } else if (!strcmp(op, "nodelay") || !strcmp(op, "setfl")) {
+  } else if (!strcmp(op, "nodelay") || !strcmp(op, "reuseaddr") || !strcmp(op, "setfl")) {
     double value = file_number(r, request, "enabled", -1);
     if (value != 0 && value != 1) {
       return file_error(r, EINVAL, op, NULL, NULL);
     }
     int enabled = (int)value;
-    if (!strcmp(op, "nodelay")) {
+    if (!strcmp(op, "reuseaddr")) {
+      result = setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &enabled, sizeof enabled);
+    } else if (!strcmp(op, "nodelay")) {
       result = setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &enabled, sizeof enabled);
     } else {
       int flags = fcntl(fd, F_GETFL);
