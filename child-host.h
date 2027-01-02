@@ -5,11 +5,13 @@
 #include "child-poll.h"
 #include "child-signal.h"
 #include <signal.h>
+#include <grp.h>
+#include <dirent.h>
 
 /* The child resumes the VM, so the async-signal-safe subset available after
  * a multithreaded fork is insufficient. Read the kernel's current count,
  * including threads outside pthreads. A joined thread no longer counts. */
-static int process_fork(ProcessChildren *children, int *pid) {
+static int process_single_thread(void) {
   FILE *status = fopen("/proc/self/status", "re");
   if (!status) {
     return ENOTSUP;
@@ -22,7 +24,11 @@ static int process_fork(ProcessChildren *children, int *pid) {
     }
   }
   fclose(status);
-  if (threads != 1) {
+  return threads == 1 ? 0 : ENOTSUP;
+}
+
+static int process_fork(ProcessChildren *children, int *pid) {
+  if (process_single_thread()) {
     return ENOTSUP;
   }
   struct sigaction action;
@@ -73,6 +79,94 @@ static char **child_words(ZxRuntime *r, ZxValue words) {
   return result;
 }
 
+static int child_id_valid(double id) {
+  return id >= 0 && id <= UINT32_MAX && floor(id) == id;
+}
+
+static int child_setgroups(ZxValue list) {
+  if (list.type != ZX_ARRAY || list.heap->length > NGROUPS_MAX) {
+    return EINVAL;
+  }
+  size_t count = list.heap->length;
+  gid_t *groups = count ? calloc(count, sizeof *groups) : NULL;
+  if (count && !groups) {
+    return ENOMEM;
+  }
+  for (size_t i = 0; i < count; ++i) {
+    ZxValue id = list.heap->items[i];
+    if (id.type != ZX_NUMBER || !child_id_valid(id.number)) {
+      free(groups);
+      return EINVAL;
+    }
+    groups[i] = (gid_t)id.number;
+  }
+  int error = setgroups(count, groups) ? errno : 0;
+  free(groups);
+  return error;
+}
+
+/* Keep the runner's descriptors private. Restore every changed flag if the
+ * image survives a failed exec. Only a single thread may swap environ. */
+static int child_execvp(const char *path, char **args, char **env) {
+  extern char **environ;
+  if (!path || !args || !env) {
+    return EINVAL;
+  }
+  if (process_single_thread()) {
+    return ENOTSUP;
+  }
+  DIR *dir = opendir("/proc/self/fd");
+  if (!dir) {
+    return errno;
+  }
+  int *changed = NULL, error = 0;
+  size_t count = 0;
+  for (;;) {
+    errno = 0;
+    struct dirent *entry = readdir(dir);
+    if (!entry) {
+      error = errno;
+      break;
+    }
+    int fd = atoi(entry->d_name);
+    if (fd < 3 || fd == dirfd(dir)) {
+      continue;
+    }
+    int flags = fcntl(fd, F_GETFD);
+    if (flags < 0) {
+      error = errno;
+      break;
+    }
+    if (flags & FD_CLOEXEC) {
+      continue;
+    }
+    int *next = realloc(changed, (count + 1) * sizeof *next);
+    if (!next) {
+      error = ENOMEM;
+      break;
+    }
+    changed = next;
+    if (fcntl(fd, F_SETFD, FD_CLOEXEC)) {
+      error = errno;
+      break;
+    }
+    changed[count++] = fd;
+  }
+  closedir(dir);
+  if (!error) {
+    char **saved = environ;
+    environ = env;
+    execvp(path, args);
+    error = errno;
+    environ = saved;
+  }
+  while (count) {
+    fcntl(changed[--count], F_SETFD, 0);
+  }
+  free(changed);
+  return error;
+}
+
 static ZxValue child_request(ZxRuntime *r, ProcessChildren *children, ZxValue request,
                              const char *operation) {
   int value = 0, error = EINVAL;
@@ -83,7 +177,21 @@ static ZxValue child_request(ZxRuntime *r, ProcessChildren *children, ZxValue re
     ZxValue reply[] = {zx_number(error), zx_number(value)};
     return zx_array(r, reply, 2);
   }
-  if (!strcmp(operation, "breakpoint")) {
+  if (!strcmp(operation, "setuid") || !strcmp(operation, "setgid")) {
+    double id = file_number(r, request, "id", NAN);
+    if (child_id_valid(id)) {
+      int result = !strcmp(operation, "setuid") ? setuid((uid_t)id) : setgid((gid_t)id);
+      error = result ? errno : 0;
+    }
+  } else if (!strcmp(operation, "setgroups")) {
+    error = child_setgroups(zx_get(r, request, zx_utf8(r, "groups")));
+  } else if (!strcmp(operation, "chroot")) {
+    char *path = file_text(r, request, "path");
+    if (path) {
+      error = chroot(path) ? errno : 0;
+      free(path);
+    }
+  } else if (!strcmp(operation, "breakpoint")) {
     error = raise(SIGTRAP) ? errno : 0;
   } else if (!strcmp(operation, "signal")) {
     int target, number;
@@ -107,11 +215,13 @@ static ZxValue child_request(ZxRuntime *r, ProcessChildren *children, ZxValue re
     }
     reply[0] = zx_number(error);
     return zx_array(r, reply, error ? 1 : 2);
-  } else if (!strcmp(operation, "start") || !strcmp(operation, "spawn")) {
+  } else if (!strcmp(operation, "start") || !strcmp(operation, "spawn") ||
+             !strcmp(operation, "execvp")) {
     char *path = file_text(r, request, "path"), *cwd = file_text(r, request, "cwd");
     char **args = child_words(r, zx_get(r, request, zx_utf8(r, "args")));
     char **env = child_words(r, zx_get(r, request, zx_utf8(r, "env")));
-    error = !strcmp(operation, "spawn")
+    error = !strcmp(operation, "execvp") ? child_execvp(path, args, env)
+            : !strcmp(operation, "spawn")
                 ? spawn_request(r, children, request, path, args, env, &value)
                 : process_launch(children, path, args, env, cwd, &value);
     process_free_words(args);

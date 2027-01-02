@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Linux programs can set credentials, change the host root and replace themselves with `execvp` under the caller’s permissions.
 - Take over the terminal a program runs in with `ziran/process/console`: single keys, size, input and output, restored at the end even after a signal.
 - List whole folders within limits, copy files, links and folders, and resolve paths whose last parts are missing with `ziran/process/folders` or `folders-host.h`.
 - Build Linux system call filters from rules about calls and their arguments with `seccomp.filter` or `seccomp.h`.

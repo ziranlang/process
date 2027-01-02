@@ -216,6 +216,15 @@ uses the default disposition without `SA_NOCLDWAIT`. Otherwise it returns
 wait or signal rights over siblings, including through other bindings.
 Closing an inherited capture releases only the local descriptor.
 
+Linux `child` requests `setuid` and `setgid` take an unsigned `id`, `setgroups`
+takes an array of unsigned `groups`, and `chroot` takes a host `path`. They
+act on the calling process under its existing kernel permissions. The host
+root change does not remap the image's in-memory files. `execvp` replaces a
+single-threaded runner using `path`, `args` and `env`. It searches the supplied
+PATH and closes private descriptors on exec. These operations return the
+kernel error on failure. The C adapter requires unchanged standard streams
+and rejects other inheritable image descriptors with `ENOTSUP`.
+
 Linux `child: "signal"` accepts a tracked PID or the negative ID of a group
 created at spawn. Reaping the leader revokes group access. The service checks
 parentage with `waitid` and uses pidfds for delivery. A new session allows
