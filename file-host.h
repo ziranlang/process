@@ -403,9 +403,13 @@ static ZxValue file_open(ZxRuntime *r, ZxValue request, const char *path) {
 }
 
 #include "directory-host.h"
+#include "pcm-host.h"
 
 /* Positioned operations leave the descriptor's current offset untouched. */
 static ZxValue file_descriptor_io(ZxRuntime *r, ZxValue request, const char *call, int fd) {
+#if defined(__linux__) && !defined(__ANDROID__)
+  if (!strcmp(call, "pcm")) return file_pcm(r, request, fd);
+#endif
   if (!strcmp(call, "getdents64") || !strcmp(call, "dirseek")) {
     return file_directory(r, request, call, fd);
   }

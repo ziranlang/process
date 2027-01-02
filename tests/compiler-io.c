@@ -185,6 +185,16 @@ int main(void) {
   call(r, request, "fd:close", 0);
 #endif
 #if defined(__linux__) && !defined(__ANDROID__)
+  zx_set(r, request, file_key(r, "command"), zx_number(1));
+  int ordinary = open("/dev/null", O_RDWR | O_CLOEXEC);
+  assert(ordinary >= 0);
+  zx_set(r, request, file_key(r, "fd"), zx_number(ordinary));
+  call(r, request, "fd:pcm", ENOTTY);
+  zx_set(r, request, file_key(r, "command"), zx_number(8));
+  call(r, request, "fd:pcm", ENOTTY);
+  zx_set(r, request, file_key(r, "command"), zx_number(9));
+  call(r, request, "fd:pcm", EINVAL);
+  close(ordinary);
   check_stream_memory(r);
   check_endpoints(r);
 #endif

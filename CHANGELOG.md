@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Linux PCM playback accepts bounded interleaved samples and fixed configuration records through the file service.
 - Bind private IPv4 streams and datagrams to loopback, query their ports, accept connections and shut down either direction.
 - Linux programs can set credentials, change the host root and replace themselves with `execvp` under the caller’s permissions.
 - Take over the terminal a program runs in with `ziran/process/console`: single keys, size, input and output, restored at the end even after a signal.
